@@ -4,6 +4,10 @@
 .board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:12px;overflow:auto;padding-bottom:14px}.lane{background:#e7eef6;border-radius:12px;padding:12px;min-height:180px}.lane h3{font-size:15px;margin:0 0 12px}.lane .card{padding:12px}.lane .card button{width:100%;text-align:left}.itemsDialog{width:min(1500px,97vw)}.itemTable{min-width:1550px}.itemTable [data-replicate-date]{margin-top:6px;width:100%;white-space:nowrap}.itemTable td{vertical-align:top}.itemTable input,.itemTable select,.itemTable textarea{width:100%;padding:8px}.itemTable textarea{min-height:42px;resize:vertical}.itemTable th:nth-child(1){width:18%}.itemTable th:nth-child(5),.itemTable th:nth-child(6){width:15%}.itemTable th:nth-child(7){width:14%}.itemTable input[type=number]{min-width:66px}
 @media print{header,main,dialog button{display:none!important}dialog[open]{position:static;width:100%;max-height:none;border:0}dialog::backdrop{background:white}.scroll{overflow:visible}}
 [name="title"]::placeholder{color:#65758b}[name="title"]:focus::placeholder{color:transparent}
+.help-tip{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;background:#e7effc;color:#154781;font-size:12px;font-weight:800;cursor:help;vertical-align:middle;outline:none}
+.help-tip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);z-index:30;width:260px;max-width:70vw;padding:10px 12px;border-radius:9px;background:#10243d;color:#fff;font-size:13px;font-weight:500;line-height:1.4;box-shadow:0 8px 24px #10243d33;opacity:0;visibility:hidden;transform:translate(-50%,5px);transition:.15s;pointer-events:none}
+.help-tip:hover::after,.help-tip:focus::after{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.route-guidance{padding:10px 12px;border-radius:9px;background:#eef5fb;color:#29445f}
 .card[draggable]{cursor:grab}.card[draggable]:active{cursor:grabbing}.lane.drop-target{outline:2px solid #1768a3;outline-offset:-2px}
 nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow-wrap:anywhere}
 .demand-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
@@ -26,7 +30,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 }
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
-<main><div class="row spread"><div><h1>Solicitações de compras</h1><p class="muted">Portal de Demandas / Compras</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
+<main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
 <nav aria-label="Portal de Demandas e Compras" id="nav"><button data-tab="demands">Demandas</button><button data-tab="requests">Solicitação de compra</button><button data-tab="orders">Ordens de compra</button><button data-tab="budget">Orçamento aprovado</button><button data-tab="vendors">Fornecedores</button><button data-tab="costs">Histórico de compras</button><button id="archiveTab" data-tab="archive" hidden>Inativos</button><a href="https://drive.google.com/drive/folders/1OYkBpzPSk1MxEa0L9j3uEf53s9ysKZYU" target="_blank" rel="noopener noreferrer">Pasta de documentos</a><button data-tab="design">Fluxo e regras</button></nav>
 <div id="notice" role="status"></div><div id="view"></div><footer>Protótipo com dados fictícios. As alterações ficam no navegador. Use somente dados de teste.</footer></main>
 <dialog id="modal"><div class="row spread"><h2 id="modalTitle"></h2><button id="close" aria-label="Fechar">Fechar</button></div><div id="body"></div></dialog>
@@ -66,6 +70,7 @@ const nextId=list=>Math.max(0,...list.map(x=>x.id))+1;
 let tab='demands',filter='';
 const itemDescriptionHint='Ex.: Papel A4 branco, 75 g/m², resma de 500 folhas';
 const field=(label,html)=>'<label class="field">'+label+html+'</label>';
+const help=(text)=>'<span class="help-tip" tabindex="0" role="note" aria-label="Ajuda: '+esc(text)+'" data-tip="'+esc(text)+'">?</span>';
 const options=(items,selected)=>items.map(item=>'<option'+(item===selected?' selected':'')+'>'+esc(item)+'</option>').join('');
 function note(message){$('notice').innerHTML='<p class="alert ok">'+esc(message)+'</p>'}
 function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{note('As alterações estão disponíveis nesta sessão. O navegador bloqueou a gravação local.')}render()}
@@ -207,7 +212,7 @@ function batchDetails(id){
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+esc(r.approval?.vendor||vendor(r.picked)?.name||vendor(r.preferred)?.name||'A definir no orçamento')+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">Abrir item</button> <button data-attach-quote="'+r.id+'">Anexar orçamento</button></td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+esc(r.approval?.vendor||vendor(r.picked)?.name||vendor(r.preferred)?.name||'A definir no orçamento')+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">Abrir item</button> <button data-attach-quote="'+r.id+'">Anexar orçamento</button></td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+quoteComparison(items)+quoteReviewPanel(items)+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
@@ -238,13 +243,13 @@ function batchForm(draft){
  if(draft&&!visibleDrafts().includes(draft))return;
  const origin=draft?.demandId?demandById(draft.demandId):null;
  open(draft?'Completar '+protocol(draft.id):'Nova solicitação de compras','<form id="form">'+
- (origin?'<p>Demanda de origem · '+esc(origin.id+' · '+origin.title)+'</p>':'')+field('Título da solicitação','<input name="batchTitle" maxlength="120" placeholder="Ex. Materiais para o próximo evento" value="'+esc(draft?.title)+'" required>')+
+ (origin?'<p>Demanda de origem · '+esc(origin.id+' · '+origin.title)+'</p>':'')+field('Título da solicitação'+help('Use um título curto que permita identificar a compra ou o serviço no quadro de acompanhamento.'),'<input name="batchTitle" maxlength="120" placeholder="Ex. Churrasqueira do Salão Nobre" value="'+esc(draft?.title)+'" required>')+
  field('Registrado por · perfil em uso','<input value="'+esc(actor())+'" readonly>')+
- field('Nome de quem está solicitando','<input name="requester" maxlength="120" autocomplete="name" required>')+
- field('Motivo da necessidade','<textarea name="purchaseReason" maxlength="600" required></textarea>')+
- field('Tipo de aquisição','<select name="route" id="purchaseRoute">'+options(['Suprimentos e compras avulsas','Mercado e gêneros de consumo','Prestação de serviço com contrato'])+'</select>')+
- '<p id="purchaseRouteInfo" class="muted">O valor estimado é opcional. Registre os valores na cotação.</p>'+
- '<div class="scroll"><table class="itemTable"><thead><tr><th>Descrição do item</th><th>Qtd.</th><th>Unidade</th><th>Data necessária</th><th>Centro de serviço ou apoio</th><th>Rubrica aprovada (opcional)</th><th>Total estimado opcional (R$)</th><th>Fornecedor homologado</th><th>Observação</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>'+
+ field('Nome de quem está solicitando'+help('Informe a pessoa que poderá esclarecer a necessidade e acompanhar a entrega.'),'<input name="requester" maxlength="120" autocomplete="name" required>')+
+ field('Motivo da necessidade'+help('Explique por que a aquisição é necessária, qual problema resolve e o resultado esperado.'),'<textarea name="purchaseReason" maxlength="600" required></textarea>')+
+ field('Tipo de aquisição'+help('Todos os tipos seguem pelo mesmo fluxo. A indicação de contrato serve para orientar a documentação e a aprovação.'),'<select name="route" id="purchaseRoute">'+options(['Compra de bens e materiais','Serviços sem contrato','Serviços com contrato','Mercado e gêneros de consumo'])+'</select>')+
+ '<p id="purchaseRouteInfo" class="route-guidance">Informe o valor estimado disponível. Ele será confirmado ou atualizado nas cotações.</p>'+
+ '<div class="scroll"><table class="itemTable"><thead><tr><th>Descrição do item'+help('Descreva claramente o bem, material ou serviço, incluindo medidas e especificações importantes.')+'</th><th>Qtd.'+help('Informe a quantidade necessária.')+'</th><th>Unidade'+help('Escolha como a quantidade será medida: unidade, kit, serviço por hora, diária e outras opções.')+'</th><th>Data necessária'+help('Data em que o item ou serviço precisa estar disponível ou concluído.')+'</th><th>Centro de serviço ou apoio'+help('Área da CDL que utilizará ou será beneficiada pela aquisição.')+'</th><th>Rubrica aprovada (opcional)'+help('Vincule ao OBZ quando houver rubrica publicada. Se ainda não houver, deixe em branco.')+'</th><th>Valor estimado total (R$)'+help('Estimativa inicial do valor total deste item ou serviço. O valor definitivo será registrado na cotação.')+'</th><th>Fornecedor homologado'+help('É opcional nesta etapa. Se já houver fornecedor validado, ele pode ser indicado aqui.')+'</th><th>Observação'+help('Registre instalação, garantia, condições técnicas, necessidade de contrato ou outras orientações.')+'</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>'+
  '<div class="actions"><button type="button" id="addItem">+ Adicionar item</button><button type="submit" class="primary">Registrar solicitação</button></div><p id="batchError" role="alert"></p></form>',true);
  const rows=$('itemRows');
  let replicatedDate='';
@@ -276,14 +281,17 @@ function batchForm(draft){
  }
  $('addItem').onclick=add;add();
  $('purchaseRoute').onchange=e=>{
-  const contract=e.target.value==='Prestação de serviço com contrato';
-  $('purchaseRouteInfo').textContent=contract?'Encaminhe a contratação ao fluxo de contratos. O respaldo é o contrato assinado.':e.target.value==='Mercado e gêneros de consumo'?'Compre em atacado. Verifique o desconto e as condições do cartão do atacado.':'O valor estimado é opcional. Registre os valores na cotação.';
+  const messages={
+   'Compra de bens e materiais':'A solicitação seguirá para cotação, análise, aprovação e ordem de compra.',
+   'Serviços sem contrato':'O serviço seguirá pelo mesmo fluxo de cotação e aprovação. Detalhe escopo, prazo e forma de entrega.',
+   'Serviços com contrato':'O serviço seguirá pelo mesmo fluxo. A necessidade de contrato ficará registrada para conferência antes da contratação.',
+   'Mercado e gêneros de consumo':'Registre a compra em atacado e confira descontos e condições do cartão do atacado.'
+  };
+  $('purchaseRouteInfo').textContent=messages[e.target.value]||'A solicitação seguirá pelo fluxo de compras e serviços.';
   $('batchError').textContent='';
-  $('form').querySelector('button[type="submit"]').disabled=contract;
  };
  submit(f=>{
   const title=f.get('batchTitle').trim(),requester=f.get('requester').trim(),purchaseReason=f.get('purchaseReason').trim(),route=f.get('route');
-  if(route==='Prestação de serviço com contrato')return;
   const items=[...rows.rows].map(row=>Object.fromEntries([...row.querySelectorAll('[name]')].map(input=>[input.name,input.value.trim()])));
   for(const item of items){
    item.category=budgetLine(item.budgetId)?.category;
@@ -295,7 +303,7 @@ function batchForm(draft){
   if(draft&&!visibleDrafts().includes(draft))return;
   const firstId=nextPurchaseId(),id=draft?.id??firstId;
   const records=items.map((data,i)=>{
-   const r={...data,id:firstId+i,batch:id,batchTitle:title,activity:origin?.title,requester,registeredBy:actor(),demandId:draft?.demandId??null,line:i+1,owner:draft?.owner??ownerKey(),status:'analysis',market:route==='Mercado e gêneros de consumo',minimum:route==='Mercado e gêneros de consumo'?1:3,quotes:[],log:[]};
+   const r={...data,id:firstId+i,batch:id,batchTitle:title,acquisitionType:route,activity:origin?.title,requester,registeredBy:actor(),demandId:draft?.demandId??null,line:i+1,owner:draft?.owner??ownerKey(),status:'analysis',market:route==='Mercado e gêneros de consumo',minimum:route==='Mercado e gêneros de consumo'?1:3,quotes:[],log:[]};
    log(r,r.budgetId?'Registrou para análise · Reserva '+cash(toCents(r.estimate)/100)+' · '+r.budgetId:'Registrou para análise sem vínculo com o OBZ.');return r;
   });
   if(draft)db.drafts=db.drafts.filter(d=>d!==draft);
@@ -663,12 +671,12 @@ function wireLocalQuoteUploads(r){
 function quoteForm(r,q){
  if(!editable(r))return;
  const vendors=activeVendors().filter(v=>v.id===q?.vendor||!r.quotes.some(x=>x.vendor===v.id));
- open('Registrar cotação','<form id="form">'+field('Fornecedor','<select name="vendor" required><option value="">Selecione</option>'+vendors.map(v=>'<option value="'+v.id+'" '+(v.id===(q?.vendor||Number(r.preferred))?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>')+'<div class="grid">'+field('Valor bruto com frete (R$)','<input name="gross" id="quoteGross" type="number" min="0.01" step="0.01" required value="'+esc(q?.gross??q?.price)+'">')+
- field('Desconto (R$)','<input name="discount" id="quoteDiscount" type="number" min="0" step="0.01" value="'+esc(q?.discount??0)+'">')+
- field('Valor final (R$)','<output id="quoteFinal" for="quoteGross quoteDiscount"></output>')+field('Prazo de entrega (dias)','<input name="days" type="number" min="0" required value="'+esc(q?.days)+'">')+'</div>'+field('Forma de pagamento','<select name="method" id="quoteMethod" required><option value="">Selecione</option>'+options(['Cartão de crédito','Cartão do atacado','Boleto','Pix'],q?.method)+'</select>')+
- field('Condição de pagamento','<input name="payment" required value="'+esc(q?.payment)+'" placeholder="Ex. à vista, vencimento ou número de parcelas">')+
- field('Autorização para pagamento com cartão','<input name="authorization" id="quoteAuthorization" value="'+esc(q?.authorization)+'" placeholder="Referência da autorização">')+
- (r.market?field('Conferência da compra em atacado','<select name="wholesale" required><option value="">Selecione</option>'+options(['Atacado · desconto com cartão conferido','Atacado · cartão indisponível ou sem desconto'],q?.wholesale)+'</select>'):'')+field('Referência do orçamento','<input name="evidence" required value="'+esc(q?.evidence)+'" placeholder="Número da proposta ou referência do comprovante">')+driveDocumentField('quotes','Link do orçamento no Drive',q?.attachment?.url)+field('Anexar orçamento do fornecedor (PDF, JPG, PNG · até 2 MB)','<input name="quoteFile" type="file" accept=".pdf,.jpg,.jpeg,.png">')+
+ open('Registrar cotação','<form id="form">'+field('Fornecedor'+help('Selecione o fornecedor responsável por este orçamento. Cada cotação deve estar vinculada a um fornecedor distinto.'),'<select name="vendor" required><option value="">Selecione</option>'+vendors.map(v=>'<option value="'+v.id+'" '+(v.id===(q?.vendor||Number(r.preferred))?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>')+'<div class="grid">'+field('Valor bruto com frete (R$)'+help('Informe o valor total apresentado pelo fornecedor antes do desconto, já incluindo o frete quando aplicável.'),'<input name="gross" id="quoteGross" type="number" min="0.01" step="0.01" required value="'+esc(q?.gross??q?.price)+'">')+
+ field('Desconto (R$)'+help('Informe o desconto em reais. Se não houver, mantenha zero.'),'<input name="discount" id="quoteDiscount" type="number" min="0" step="0.01" value="'+esc(q?.discount??0)+'">')+
+ field('Valor final (R$)'+help('Calculado automaticamente: valor bruto menos o desconto.'),'<output id="quoteFinal" for="quoteGross quoteDiscount"></output>')+field('Prazo de entrega (dias)'+help('Quantidade de dias prometida pelo fornecedor para entregar o bem ou concluir o serviço.'),'<input name="days" type="number" min="0" required value="'+esc(q?.days)+'">')+'</div>'+field('Forma de pagamento'+help('Escolha o meio de pagamento proposto pelo fornecedor.'),'<select name="method" id="quoteMethod" required><option value="">Selecione</option>'+options(['Cartão de crédito','Cartão do atacado','Boleto','Pix'],q?.method)+'</select>')+
+ field('Condição de pagamento'+help('Informe vencimento, pagamento à vista, parcelamento e demais condições comerciais.'),'<input name="payment" required value="'+esc(q?.payment)+'" placeholder="Ex. à vista, vencimento ou número de parcelas">')+
+ field('Autorização para pagamento com cartão'+help('Obrigatório apenas para pagamentos com cartão. Registre quem autorizou ou a referência da autorização.'),'<input name="authorization" id="quoteAuthorization" value="'+esc(q?.authorization)+'" placeholder="Referência da autorização">')+
+ (r.market?field('Conferência da compra em atacado'+help('Confirme se os descontos e benefícios do cartão do atacado foram considerados.'),'<select name="wholesale" required><option value="">Selecione</option>'+options(['Atacado · desconto com cartão conferido','Atacado · cartão indisponível ou sem desconto'],q?.wholesale)+'</select>'):'')+field('Referência do orçamento'+help('Informe o número da proposta, orçamento ou outra referência que permita localizar o documento.'),'<input name="evidence" required value="'+esc(q?.evidence)+'" placeholder="Número da proposta ou referência do comprovante">')+driveDocumentField('quotes','Link do orçamento no Drive',q?.attachment?.url)+field('Anexar orçamento do fornecedor (PDF, JPG, PNG · até 2 MB)'+help('Anexe o documento recebido do fornecedor ou informe o link correspondente no Drive.'),'<input name="quoteFile" type="file" accept=".pdf,.jpg,.jpeg,.png">')+
  (q?.attachment?'<p>Arquivo atual · '+esc(q.attachment.name)+'</p>':'')+
  '<p id="quoteError" role="alert"></p><button id="saveQuote" class="primary">Salvar cotação</button></form>');
  const toggleCard=()=>{$('quoteAuthorization').required=$('quoteMethod').value.startsWith('Cartão')};
