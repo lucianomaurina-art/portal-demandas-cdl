@@ -173,6 +173,33 @@ window.purchasePortalProfile = source => {
   return {id: session.user.id, name: userName(), role: profile.role};
 };
 
+window.loadPurchasePortalState = async source => {
+  if (!purchaseFrameIsActive(source)) throw new Error('Entre no portal para consultar as compras.');
+  const userId = session.user.id;
+  const {data,error} = await db.from('purchase_portal_states')
+    .select('payload,version,updated_at').eq('singleton',true).single();
+  if (!purchaseFrameIsActive(source) || session.user.id !== userId) throw new Error('Sessão encerrada.');
+  if (error) throw new Error('Não foi possível carregar as solicitações compartilhadas: '+error.message);
+  return data;
+};
+
+window.savePurchasePortalState = async (source, payload, expectedVersion) => {
+  if (!purchaseFrameIsActive(source)) throw new Error('Entre no portal para salvar as compras.');
+  const userId = session.user.id;
+  const {data,error} = await db.rpc('save_purchase_portal_state', {
+    p_payload: payload,
+    p_expected_version: expectedVersion,
+  });
+  if (!purchaseFrameIsActive(source) || session.user.id !== userId) throw new Error('Sessão encerrada.');
+  if (error) {
+    const conflict = error.code === '40001' || String(error.message).includes('PURCHASE_STATE_CONFLICT');
+    const wrapped = new Error(conflict ? 'CONFLITO_DE_VERSAO' : error.message);
+    wrapped.code = conflict ? 'CONFLICT' : error.code;
+    throw wrapped;
+  }
+  return Number(data);
+};
+
 function isPurchasingDemandEligible(demand) {
   return inScope(demand, 'mine') && demand.status !== 'Concluído';
 }
@@ -255,7 +282,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261125-compras-servicos-ajuda';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261130-banco-compartilhado';
 }
 
 function closePurchasePrototype() {

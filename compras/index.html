@@ -46,6 +46,7 @@ const seed={vendors:[
 requests:[{id:1,title:'Reposição de material de escritório',owner:'user',center:'Financeiro',requester:'Colaborador de demonstração',registeredBy:'Colaborador',activity:'Rotina administrativa',purchaseReason:'Repor os kits de escritório para a equipe.',category:categories[0],qty:10,unit:'kit',need:'2026-11-25',reason:'Reposição para uso interno.',status:'review',budgetId:'2026-05-01',estimate:'480',minimum:3,picked:1,choice:'Menor custo total e prazo compatível.',exception:'',quotes:[{vendor:1,price:480,days:3,method:'Boleto',payment:'30 dias',evidence:'Orçamento DEMO-01'},{vendor:2,price:520,days:2,method:'Pix',payment:'À vista',evidence:'Orçamento DEMO-02'},{vendor:3,price:550,days:5,method:'Boleto',payment:'15 dias',evidence:'Orçamento DEMO-03'}],log:['Colaborador · Encaminhou para aprovação.']}]};
 const key='cdl-compras-prototipo-v1';
 let db;try{db=JSON.parse(localStorage.getItem(key))||structuredClone(seed)}catch{db=structuredClone(seed)}
+let cloudVersion=0,cloudBase=null,cloudSaveTimer=null,cloudSavePending=false,cloudSaveChain=Promise.resolve();
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cash=value=>Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -65,7 +66,7 @@ const validation=(id,category)=>{
  return Object.values(supplier?.status||{}).includes('Validado')?'Validado':'Homologação pendente';
 };
 const required=r=>r.market?1:3;
-const visible=()=>db.requests.filter(r=>!r.inactive&&(admin()||r.owner===ownerKey()));
+const visible=()=>db.requests.filter(r=>!r.inactive);
 const nextId=list=>Math.max(0,...list.map(x=>x.id))+1;
 let tab='demands',filter='';
 const itemDescriptionHint='Ex.: Papel A4 branco, 75 g/m², resma de 500 folhas';
@@ -73,7 +74,60 @@ const field=(label,html)=>'<label class="field">'+label+html+'</label>';
 const help=(text)=>'<span class="help-tip" tabindex="0" role="note" aria-label="Ajuda: '+esc(text)+'" data-tip="'+esc(text)+'">?</span>';
 const options=(items,selected)=>items.map(item=>'<option'+(item===selected?' selected':'')+'>'+esc(item)+'</option>').join('');
 function note(message){$('notice').innerHTML='<p class="alert ok">'+esc(message)+'</p>'}
-function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{note('As alterações estão disponíveis nesta sessão. O navegador bloqueou a gravação local.')}render()}
+function storeLocal(){localStorage.setItem(key,JSON.stringify(db))}
+function save(){try{storeLocal()}catch{note('As alterações estão disponíveis nesta sessão, mas o navegador bloqueou a cópia de segurança local.')}render();queueCloudSave()}
+const clone=value=>JSON.parse(JSON.stringify(value));
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function mergeConcurrent(base,local,remote){
+ if(local===undefined)return remote===undefined?undefined:clone(remote);
+ if(remote===undefined)return clone(local);
+ if(same(local,base))return clone(remote);
+ if(same(remote,base))return clone(local);
+ if(Array.isArray(local)&&Array.isArray(remote)){
+  if(local.every(x=>x&&typeof x==='object'&&x.id!==undefined)&&remote.every(x=>x&&typeof x==='object'&&x.id!==undefined)){
+   const baseMap=new Map((Array.isArray(base)?base:[]).map(x=>[String(x.id),x]));
+   const remoteMap=new Map(remote.map(x=>[String(x.id),x]));
+   const localMap=new Map(local.map(x=>[String(x.id),x]));
+   return [...new Set([...remoteMap.keys(),...localMap.keys()])].map(id=>mergeConcurrent(baseMap.get(id),localMap.get(id),remoteMap.get(id))).filter(Boolean);
+  }
+  return clone(local);
+ }
+ if(local&&remote&&typeof local==='object'&&typeof remote==='object'){
+  const result={};
+  for(const field of new Set([...Object.keys(remote),...Object.keys(local)]))result[field]=mergeConcurrent(base?.[field],local[field],remote[field]);
+  return result;
+ }
+ return clone(local);
+}
+function queueCloudSave(){
+ if(!portalProfile||!parent.savePurchasePortalState)return;
+ cloudSavePending=true;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(flushCloudSave,250);
+}
+function flushCloudSave(){
+ cloudSaveChain=cloudSaveChain.then(async()=>{
+  while(cloudSavePending){
+   cloudSavePending=false;
+   let snapshot=clone(db),base=cloudBase??clone(snapshot),expected=cloudVersion;
+   try{
+    cloudVersion=await parent.savePurchasePortalState(window,snapshot,expected);
+    cloudBase=clone(snapshot);
+   }catch(error){
+    if(error.code==='CONFLICT'){
+     const latest=await parent.loadPurchasePortalState(window);
+     snapshot=mergeConcurrent(base,snapshot,normalizeState(latest.payload));
+     db=snapshot;cloudVersion=Number(latest.version);cloudBase=clone(normalizeState(latest.payload));cloudSavePending=true;
+     try{storeLocal()}catch{}
+     render();note('As alterações de outro usuário foram incorporadas. Salvando novamente...');
+    }else{
+     cloudSavePending=true;
+     note('Não foi possível confirmar a gravação no banco: '+error.message+'. A cópia local foi preservada.');
+     break;
+    }
+   }
+  }
+ }).catch(error=>note('Falha na sincronização das compras: '+error.message));
+ return cloudSaveChain;
+}
 function open(title,html,wide=false){$('modal').classList.toggle('itemsDialog',wide);$('modalTitle').textContent=title;$('body').innerHTML=html;if(!$('modal').open)$('modal').showModal()}
 function close(){$('modal').close()}
 $('close').onclick=close;
@@ -450,7 +504,7 @@ function openVendorImport(){
     if(current.errors.length){result.textContent=current.errors.join(' ');confirmImport.disabled=true;return;}
     const first=nextId(db.vendors),previous=db.vendors;
     db.vendors=[...previous,...current.records.map((record,index)=>({...record,id:first+index}))];
-    try{localStorage.setItem(key,JSON.stringify(db));}catch{
+    try{storeLocal();queueCloudSave();}catch{
      db.vendors=previous;result.textContent='Não foi possível salvar os fornecedores neste navegador.';return;
     }
     close();render();note(current.records.length+' fornecedor(es) importado(s) para validação.');
@@ -481,7 +535,7 @@ function vendorForm(back,existing){
  });
 }
 function vendorOrders(v){
- const rows=db.requests.filter(r=>admin()||(!r.inactive&&r.owner===ownerKey()));
+ const rows=db.requests.filter(r=>!r.inactive);
  return (db.orders||[]).filter(o=>o.vendorId===v.id&&rows.some(r=>r.orderId===o.id)&&(admin()||!o.inactive)).slice().sort((a,b)=>b.id-a.id);
 }
 function vendorDetails(v){
@@ -517,7 +571,7 @@ function deleteVendorForm(v){
   const reason=f.get('reason').trim();
   if(!canDeleteVendor()||v.deleted||!reason)return;
   v.deleted={reason,actor:actor(),date:new Date().toLocaleString('pt-BR')};
-  try{localStorage.setItem(key,JSON.stringify(db))}catch{
+  try{storeLocal();queueCloudSave()}catch{
    delete v.deleted;$('deleteVendorError').textContent='Não foi possível salvar a exclusão.';return;
   }
   close();tab='vendors';render();note('Fornecedor excluído do cadastro ativo.');
@@ -603,7 +657,7 @@ function wireQuoteSubmission(id){
    r.status='review';
    log(r,'Submeteu a solicitação orçada para análise após revisão e negociação.'+(negotiation?' · '+negotiation:''));
   }
-  try{localStorage.setItem(key,JSON.stringify(db));}catch{
+  try{storeLocal();queueCloudSave();}catch{
    pending.forEach((r,i)=>{r.status=before[i];r.log.shift();});
    error('Não foi possível salvar a submissão. Tente novamente.');return;
   }
@@ -658,11 +712,11 @@ function wireLocalQuoteUploads(r){
   try{
    if(!attachment.uploadId){
     attachment.uploadId=crypto.randomUUID();
-    localStorage.setItem(key,JSON.stringify(db));
+    storeLocal();queueCloudSave();
    }
    const blob=await (await fetch(attachment.data)).blob();
    holder.attachment=await storeQuoteFile(new File([blob],attachment.name,{type:blob.type}),r,attachment.uploadId);
-   try{localStorage.setItem(key,JSON.stringify(db));}catch(error){holder.attachment=attachment;throw error;}
+   try{storeLocal();queueCloudSave();}catch(error){holder.attachment=attachment;throw error;}
    if(button.isConnected)details(r);
    note('Orçamento enviado à pasta de cotações.');
   }catch(error){button.disabled=false;note(error.message);}
@@ -719,7 +773,7 @@ function quoteForm(r,q){
   const previous=r.quotes;
   r.quotes=q?previous.map(x=>x===q?{...x,...data}:x):[...previous,data];
   log(r,'Registrou cotação de '+vendor(data.vendor).name+'.');
-  try{localStorage.setItem(key,JSON.stringify(db));}catch{
+  try{storeLocal();queueCloudSave();}catch{
    r.quotes=previous;r.log.shift();$('saveQuote').disabled=false;error('Não foi possível salvar. Verifique o espaço disponível no navegador.');return;
   }
   render();details(r);
@@ -762,7 +816,7 @@ function quoteAttachmentForm(r){
   if(quote&&!hasQuoteAttachment(quote))quote.attachment=attachment;
   else r.quoteDocuments=[...(previous||[]),{attachment,supplier:quote?vendor(quote.vendor)?.name:''}];
   log(r,'Anexou documento de orçamento.');
-  try{localStorage.setItem(key,JSON.stringify(db));}catch{
+  try{storeLocal();queueCloudSave();}catch{
    r.quoteDocuments=previous;
    if(quote)quote.attachment=previousAttachment;
    r.log.shift();
@@ -908,7 +962,7 @@ function marketActualForm(items,back){
    if(r.status==='approved'){r.status='ordered';r.purchaseRef=ref;}
    log(r,'Registrou compra de mercado · '+qty+' '+r.unit+' · '+cash(cents/100)+' · '+ref);
   });
-  try{localStorage.setItem(key,JSON.stringify(db));}catch{
+  try{storeLocal();queueCloudSave();}catch{
    changes.forEach(({r},i)=>{r.marketActual=previous[i].actual;r.status=previous[i].status;r.purchaseRef=previous[i].ref;r.log.shift();});
    return error('Não foi possível salvar os valores no navegador.');
   }
@@ -939,7 +993,7 @@ function fiscalBack(){return '<button type="button" id="fiscalBack">Voltar ao pe
 function fiscalError(message){$('fiscalError').textContent=message}
 function commitFiscal(r,message,rollback){
  log(r,message);
- try{localStorage.setItem(key,JSON.stringify(db))}catch{
+ try{storeLocal();queueCloudSave()}catch{
  r.log.shift();rollback();fiscalError('O navegador não conseguiu salvar. Libere espaço ou escolha um arquivo menor.');return false;
  }
  render();details(r);note(message);return true;
@@ -1015,7 +1069,7 @@ function renderCosts(){
  costRows();
 }
 function costRows(){
- const records=db.requests.filter(r=>admin()||(!r.inactive&&r.owner===ownerKey())).filter(r=>realizedQty(r)>0&&(!costCenter||r.center===costCenter)&&norm(r.title).includes(norm(costSearch)));
+ const records=db.requests.filter(r=>!r.inactive).filter(r=>realizedQty(r)>0&&(!costCenter||r.center===costCenter)&&norm(r.title).includes(norm(costSearch)));
  const groups=Map.groupBy?Map.groupBy(records,groupKey):records.reduce((map,r)=>{const key=groupKey(r);if(!map.has(key))map.set(key,[]);map.get(key).push(r);return map},new Map());
  $('costResults').innerHTML=groups.size?[...groups.values()].map(rows=>{
  const first=rows[0];
@@ -1108,7 +1162,7 @@ function signedOrderForm(o){
   if(!url){$('signedOrderError').textContent='Cole o link de um arquivo do Google Drive.';return;}
   const previous=o.signedDocumentUrl;
   o.signedDocumentUrl=url;
-  try{localStorage.setItem(key,JSON.stringify(db))}catch{
+  try{storeLocal();queueCloudSave()}catch{
    o.signedDocumentUrl=previous;$('signedOrderError').textContent='Não foi possível salvar o vínculo.';return;
   }
   orderDetails(o.id);
@@ -1223,7 +1277,7 @@ function approveItems(items,reason,reopen,errorId,caveat=''){
   });
   orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,requiresSignature:true,items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
  }
- try{localStorage.setItem(key,JSON.stringify(db))}catch{
+ try{storeLocal();queueCloudSave()}catch{
   orders.splice(0,index);
   items.forEach((r,i)=>{delete r.orderId;delete r.approval;Object.assign(r,previous[i])});
   error('O navegador não conseguiu salvar a decisão. Libere espaço e tente novamente.');return;
@@ -1341,7 +1395,7 @@ db.demands??=[
 ];
 db.drafts??=[];
 const demandById=id=>db.demands.find(d=>d.id===id);
-const visibleDrafts=()=>db.drafts.filter(d=>!d.inactive&&(admin()||d.owner===ownerKey()));
+const visibleDrafts=()=>db.drafts.filter(d=>!d.inactive);
 const nextPurchaseId=()=>nextId([...db.requests,...db.drafts]);
 const demandStates={pending:'A avaliar',no:'Sem compra',yes:'Envolve compra'};
 function linkedPurchases(id){
@@ -1483,7 +1537,7 @@ function inactivateForm(kind,id){
   if(!targets.length)return;
   const event={kind,id,reason,actor:actor(),date:new Date().toLocaleString('pt-BR')};
   for(const target of targets)target.inactive=event;
-  try{localStorage.setItem(key,JSON.stringify(db))}catch{
+  try{storeLocal();queueCloudSave()}catch{
    for(const target of targets)delete target.inactive;
    $('inactiveError').textContent='Não foi possível salvar a inativação. Tente novamente.';return;
   }
@@ -1531,18 +1585,101 @@ if(portalProfile){
  $('demoProfile').hidden=true;
  $('signedProfile').hidden=false;
  $('signedProfile').textContent=actor()+' · '+({admin:'Administrador',manager:'Gestor',collaborator:'Colaborador'}[role()]||'Colaborador');
- document.querySelector('footer').textContent='As demandas e os vínculos são do portal. Os demais registros deste quadro ficam neste navegador.';
+ document.querySelector('footer').textContent='Registros compartilhados e salvos no banco do Portal de Demandas.';
+}
+function normalizeState(value){
+ const state=value&&typeof value==='object'?clone(value):{};
+ for(const field of ['vendors','requests','drafts','orders','demands'])if(!Array.isArray(state[field]))state[field]=[];
+ for(const field of ['boardPositions','purchaseReasons'])if(!state[field]||typeof state[field]!=='object'||Array.isArray(state[field]))state[field]={};
+ return state;
+}
+function hasLocalRecords(state){
+ return state.requests?.some(r=>!(r.id===1&&r.title==='Reposição de material de escritório'))||
+  state.drafts?.length||state.orders?.length||state.vendors?.some(v=>!String(v.name||'').includes('(demo)'));
+}
+function importLocalRecords(remoteValue,localValue){
+ const remote=normalizeState(remoteValue),local=normalizeState(localValue);
+ const result=clone(remote);
+ const vendorMap=new Map();
+ let nextVendor=nextId(result.vendors);
+ for(const supplier of local.vendors){
+  if(String(supplier.name||'').includes('(demo)'))continue;
+  let target=result.vendors.find(v=>norm(v.name)===norm(supplier.name)&&norm(v.doc)===norm(supplier.doc));
+  if(!target){target={...clone(supplier),id:nextVendor++};result.vendors.push(target)}
+  vendorMap.set(Number(supplier.id),target.id);
+ }
+ const remoteGroups=new Set(result.requests.map(r=>[r.title,r.requester,r.need,r.qty,r.unit].map(norm).join('|')));
+ const localRows=local.requests.filter(r=>!(r.id===1&&r.title==='Reposição de material de escritório'));
+ let nextRequest=nextId([...result.requests,...result.drafts]),nextOrder=nextId(result.orders);
+ const batchMap=new Map(),requestMap=new Map(),orderMap=new Map();
+ for(const order of local.orders)orderMap.set(Number(order.id),nextOrder++);
+ for(const row of localRows){
+  const fingerprint=[row.title,row.requester,row.need,row.qty,row.unit].map(norm).join('|');
+  if(remoteGroups.has(fingerprint))continue;
+  const oldBatch=Number(batchId(row));
+  if(!batchMap.has(oldBatch))batchMap.set(oldBatch,nextRequest++);
+  const newId=Number(row.id)===oldBatch?batchMap.get(oldBatch):nextRequest++;
+  requestMap.set(Number(row.id),newId);
+  const copy=clone(row);copy.id=newId;copy.batch=batchMap.get(oldBatch);
+  if(copy.orderId)copy.orderId=orderMap.get(Number(copy.orderId));
+  if(copy.preferred)copy.preferred=vendorMap.get(Number(copy.preferred));
+  if(copy.picked)copy.picked=vendorMap.get(Number(copy.picked));
+  if(Array.isArray(copy.quotes))copy.quotes=copy.quotes.map(q=>({...q,vendor:vendorMap.get(Number(q.vendor))})).filter(q=>q.vendor);
+  result.requests.push(copy);remoteGroups.add(fingerprint);
+ }
+ for(const draft of local.drafts){
+  const duplicate=result.drafts.some(d=>norm(d.title)===norm(draft.title)&&norm(d.requester)===norm(draft.requester));
+  if(duplicate)continue;
+  const copy=clone(draft);copy.id=nextRequest++;result.drafts.push(copy);
+ }
+ for(const order of local.orders){
+  const newId=orderMap.get(Number(order.id));
+  const mappedItems=(order.items||[]).map(item=>requestMap.get(Number(item.id??item))).filter(Boolean);
+  if(!mappedItems.length)continue;
+  const copy=clone(order);copy.id=newId;copy.batch=batchMap.get(Number(order.batch))??copy.batch;copy.vendorId=vendorMap.get(Number(copy.vendorId));
+  copy.items=(order.items||[]).map(item=>typeof item==='object'?{...item,id:requestMap.get(Number(item.id))}:requestMap.get(Number(item))).filter(item=>typeof item==='object'?item.id:item);
+  result.orders.push(copy);
+ }
+ for(const [oldBatch,newBatch] of batchMap){
+  if(local.purchaseReasons?.[oldBatch])result.purchaseReasons[newBatch]=local.purchaseReasons[oldBatch];
+  if(local.boardPositions?.[oldBatch])result.boardPositions[newBatch]=clone(local.boardPositions[oldBatch]);
+ }
+ return result;
+}
+async function syncSharedState(){
+ const local=normalizeState(db);
+ let remote=await parent.loadPurchasePortalState(window);
+ let shared=normalizeState(remote.payload);
+ const marker='cdl-compras-cloud-migrated-v1';
+ if(hasLocalRecords(local)&&localStorage.getItem(marker)!=='yes'){
+  let importedSuccessfully=false;
+  for(let attempt=0;attempt<2;attempt++){
+   const imported=importLocalRecords(shared,local);
+   if(same(imported,shared)){importedSuccessfully=true;break;}
+   try{
+    const version=await parent.savePurchasePortalState(window,imported,Number(remote.version));
+    shared=imported;remote={...remote,version};importedSuccessfully=true;break;
+   }catch(error){
+    if(error.code!=='CONFLICT')throw error;
+    remote=await parent.loadPurchasePortalState(window);shared=normalizeState(remote.payload);
+   }
+  }
+  if(!importedSuccessfully)throw new Error('Os registros locais ainda não puderam ser migrados. Eles foram preservados neste navegador.');
+  localStorage.setItem(marker,'yes');
+ }
+ db=shared;cloudVersion=Number(remote.version);cloudBase=clone(shared);storeLocal();
 }
 async function startPurchasing(){
  if(portalProfile){
   try{
+   await syncSharedState();
    publishedBudget=await parent.loadPurchasingRubrics(window);
    for(const line of publishedBudget){
     const existing=Object.values(centers).flat().find(center=>norm(center)===norm(line.center));
     if(existing)line.center=existing;
     else (centers.OBZ??=[]).push(line.center);
    }
-  }catch(error){budgetCatalogError=error.message;}
+  }catch(error){budgetCatalogError=error.message;note(error.message);}
  }
  render();
 }
