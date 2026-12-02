@@ -282,7 +282,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261202-resumo-orcamentos';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261202-incluir-itens';
 }
 
 function closePurchasePrototype() {
