@@ -282,7 +282,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261202-orcamentos-por-item';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261202-edicao-itens-cotacao';
 }
 
 function closePurchasePrototype() {
