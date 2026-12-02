@@ -28,6 +28,9 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
  button,select,input,textarea{min-height:44px;font-size:16px}
  input[type=checkbox],input[type=radio]{min-height:auto}
 }
+.quote-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:12px}
+.quote-cards .card{margin:0;padding:14px}.quote-cards h4{margin:6px 0}.quote-cards p{margin:6px 0;overflow-wrap:anywhere}
+.quote-area{margin-top:16px}.quote-area h3{margin:0}.quote-area .actions{margin:8px 0}
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
@@ -261,16 +264,19 @@ const requestReason=id=>db.purchaseReasons?.[id]||legacyPurchaseReason(db.reques
 const reasonLine=reason=>'<p><strong>Motivo da necessidade</strong> · '+esc(reason||'Não informado')+'</p>';
 const registeredLine=name=>'<p><strong>Registrado por</strong> · '+esc(name||'Não informado')+'</p>';
 const requesterLine=name=>'<p><strong>Solicitante</strong> · '+esc(name||'Não informado')+'</p>';
+function batchQuoteSummary(r){
+ const names=r.quotes.map(q=>esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+' · '+cash(q.price));
+ return names.length?'<strong>'+names.length+' registrado(s)</strong><br><small>'+names.join('<br>')+'</small>':'<small>Nenhum orçamento registrado</small>';
+}
 function batchDetails(id){
  const items=batches().find(group=>batchId(group[0])===id);
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+esc(r.approval?.vendor||vendor(r.picked)?.name||vendor(r.preferred)?.name||'A definir no orçamento')+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">Abrir item</button> <button data-attach-quote="'+r.id+'">Anexar orçamento</button></td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Orçamentos por fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+batchQuoteSummary(r)+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button></td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+quoteComparison(items)+quoteReviewPanel(items)+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
- document.querySelectorAll('[data-attach-quote]').forEach(b=>b.onclick=()=>quoteAttachmentForm(items.find(r=>r.id===Number(b.dataset.attachQuote))));
  if($('backDemand'))$('backDemand').onclick=()=>demandDetails(items[0].demandId);
  wireOrders();
  wireInactive('request',id);
@@ -512,7 +518,7 @@ function openVendorImport(){
   }catch(error){if(input.isConnected&&input.files[0]===file)result.textContent=error.message;}
  };
 }
-function vendorForm(back,existing){
+function vendorForm(back,existing,afterSave){
  if(existing?.deleted)return;
  open(existing?'Editar fornecedor':'Cadastrar fornecedor','<form id="form"><div class="grid">'+supplierFields.map(([name,label,type,required])=>
  field(label,'<input name="'+name+'" type="'+type+'" maxlength="180" value="'+esc(existing?.[name])+'" '+(required?'required':'')+'>')).join('')+'</div>'+
@@ -530,7 +536,7 @@ function vendorForm(back,existing){
  const record=existing||{id:nextId(db.vendors),reviews:[]};
  Object.assign(record,data,{status});
  if(!existing)db.vendors.push(record);
- save();if(back)details(back);else vendorDetails(record);
+ save();if(afterSave)afterSave(record);else if(back)details(back);else vendorDetails(record);
  note(existing?'Cadastro atualizado.':'Fornecedor cadastrado para validação.');
  });
 }
@@ -722,10 +728,12 @@ function wireLocalQuoteUploads(r){
   }catch(error){button.disabled=false;note(error.message);}
  });
 }
-function quoteForm(r,q){
- if(!editable(r))return;
- const vendors=activeVendors().filter(v=>v.id===q?.vendor||!r.quotes.some(x=>x.vendor===v.id));
- open('Registrar cotação','<form id="form">'+field('Fornecedor'+help('Selecione o fornecedor responsável por este orçamento. Cada cotação deve estar vinculada a um fornecedor distinto.'),'<select name="vendor" required><option value="">Selecione</option>'+vendors.map(v=>'<option value="'+v.id+'" '+(v.id===(q?.vendor||Number(r.preferred))?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>')+'<div class="grid">'+field('Valor bruto com frete (R$)'+help('Informe o valor total apresentado pelo fornecedor antes do desconto, já incluindo o frete quando aplicável.'),'<input name="gross" id="quoteGross" type="number" min="0.01" step="0.01" required value="'+esc(q?.gross??q?.price)+'">')+
+function quoteForm(r,q,selectedVendor){
+ if(!editable(r)||r.returnToAnalysis)return;
+ const vendors=activeVendors().filter(v=>v.id===q?.vendor||!r.quotes.some(x=>x.vendor===v.id))
+  .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ const number=q?r.quotes.indexOf(q)+1:r.quotes.length+1;
+ open((q?'Editar orçamento ':'Adicionar orçamento ')+number,'<p><strong>Item</strong> · '+esc(r.title)+'</p><div class="actions"><button id="backQuoteItem">Voltar aos orçamentos</button>'+(!q?'<button id="createQuoteVendor">Cadastrar fornecedor</button>':'')+'</div>'+(!vendors.length?'<p class="alert">Todos os fornecedores ativos já têm orçamento neste item ou ainda não há fornecedores cadastrados.</p>':'')+'<form id="form">'+field('Fornecedor'+help('Selecione o fornecedor responsável por este orçamento. Cada cotação deve estar vinculada a um fornecedor distinto.'),'<select name="vendor" required><option value="">Selecione</option>'+vendors.map(v=>'<option value="'+v.id+'" '+(v.id===(q?.vendor||selectedVendor||Number(r.preferred))?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>')+'<div class="grid">'+field('Valor bruto com frete (R$)'+help('Informe o valor total apresentado pelo fornecedor antes do desconto, já incluindo o frete quando aplicável.'),'<input name="gross" id="quoteGross" type="number" min="0.01" step="0.01" required value="'+esc(q?.gross??q?.price)+'">')+
  field('Desconto (R$)'+help('Informe o desconto em reais. Se não houver, mantenha zero.'),'<input name="discount" id="quoteDiscount" type="number" min="0" step="0.01" value="'+esc(q?.discount??0)+'">')+
  field('Valor final (R$)'+help('Calculado automaticamente: valor bruto menos o desconto.'),'<output id="quoteFinal" for="quoteGross quoteDiscount"></output>')+field('Prazo de entrega (dias)'+help('Quantidade de dias prometida pelo fornecedor para entregar o bem ou concluir o serviço.'),'<input name="days" type="number" min="0" required value="'+esc(q?.days)+'">')+'</div>'+field('Forma de pagamento'+help('Escolha o meio de pagamento proposto pelo fornecedor.'),'<select name="method" id="quoteMethod" required><option value="">Selecione</option>'+options(['Cartão de crédito','Cartão do atacado','Boleto','Pix'],q?.method)+'</select>')+
  field('Condição de pagamento'+help('Informe vencimento, pagamento à vista, parcelamento e demais condições comerciais.'),'<input name="payment" required value="'+esc(q?.payment)+'" placeholder="Ex. à vista, vencimento ou número de parcelas">')+
@@ -733,6 +741,9 @@ function quoteForm(r,q){
  (r.market?field('Conferência da compra em atacado'+help('Confirme se os descontos e benefícios do cartão do atacado foram considerados.'),'<select name="wholesale" required><option value="">Selecione</option>'+options(['Atacado · desconto com cartão conferido','Atacado · cartão indisponível ou sem desconto'],q?.wholesale)+'</select>'):'')+field('Referência do orçamento'+help('Informe o número da proposta, orçamento ou outra referência que permita localizar o documento.'),'<input name="evidence" required value="'+esc(q?.evidence)+'" placeholder="Número da proposta ou referência do comprovante">')+driveDocumentField('quotes','Link do orçamento no Drive',q?.attachment?.url)+field('Anexar orçamento do fornecedor (PDF, JPG, PNG · até 2 MB)'+help('Anexe o documento recebido do fornecedor ou informe o link correspondente no Drive.'),'<input name="quoteFile" type="file" accept=".pdf,.jpg,.jpeg,.png">')+
  (q?.attachment?'<p>Arquivo atual · '+esc(q.attachment.name)+'</p>':'')+
  '<p id="quoteError" role="alert"></p><button id="saveQuote" class="primary">Salvar cotação</button></form>');
+ $('backQuoteItem').onclick=()=>details(r);
+ if($('createQuoteVendor'))$('createQuoteVendor').onclick=()=>vendorForm(r,undefined,record=>quoteForm(r,undefined,record.id));
+ $('saveQuote').disabled=!vendors.length;
  const toggleCard=()=>{$('quoteAuthorization').required=$('quoteMethod').value.startsWith('Cartão')};
  $('quoteMethod').onchange=toggleCard;toggleCard();
  const showFinal=()=>{
@@ -825,6 +836,26 @@ function quoteAttachmentForm(r){
   render();details(r);note('Orçamento anexado.');
  });
 }
+function quoteCards(r,edit,review,cheapest,attachmentLink){
+ const canQuote=edit&&!r.returnToAnalysis;
+ const count=r.quotes.length;
+ const cards=r.quotes.map((q,index)=>{
+  const supplier=vendor(q.vendor);
+  return '<article class="card"><small>Orçamento '+(index+1)+'</small><h4>'+esc(supplier?.name||'Fornecedor não localizado')+'</h4>'+
+   '<p><strong>'+cash(q.price)+'</strong> · Valor final'+(q===cheapest?' · Menor custo':'')+(q.vendor===r.picked?' · Indicado':'')+'</p>'+
+   '<p><small>Bruto '+cash(q.gross??q.price)+' · Desconto '+cash(q.discount??0)+'</small></p>'+
+   '<p>'+esc(q.days)+' dias · '+esc(paymentLabel(q))+(q.wholesale?'<br>'+esc(q.wholesale):'')+'</p>'+
+   '<p>'+esc(validation(q.vendor,r.category))+'</p><p>'+esc(q.evidence)+'<br>'+(attachmentLink(q)||'<small>Sem arquivo anexado</small>')+'</p>'+
+   '<div class="actions">'+(supplier&&admin()&&(edit||review)?'<button data-validate="'+q.vendor+'">Avaliar fornecedor</button>':'')+
+   (supplier&&!supplier.deleted&&canQuote?'<button data-quote="'+q.vendor+'">Editar orçamento</button>':'')+'</div></article>';
+ }).join('');
+ return '<section class="quote-area"><div class="row spread"><div><h3>Orçamentos do item</h3><small>'+count+' registrado(s) · Mínimo exigido: '+required(r)+'</small></div>'+
+  (canQuote?'<button class="primary" id="addQuote">+ Adicionar orçamento '+(count+1)+'</button>':'')+'</div>'+
+  (cards?'<div class="quote-cards">'+cards+'</div>':'<p class="muted">Nenhum orçamento registrado para este item.</p>')+
+  '<details class="info"><summary>Documentos complementares'+(r.quoteDocuments?.length?' ('+r.quoteDocuments.length+')':'')+'</summary>'+
+  (r.quoteDocuments?.length?'<ul>'+r.quoteDocuments.map(doc=>'<li>'+(doc.supplier?esc(doc.supplier)+' · ':'')+attachmentLink(doc)+'</li>').join('')+'</ul>':'')+
+  '<div class="actions"><button id="attachQuote">Anexar documento complementar</button></div></details></section>';
+}
 function details(r){
  if(!visible().includes(r))return;
  const analysis=r.status==='analysis',edit=editable(r),review=admin()&&r.status==='review',picked=r.quotes.find(q=>q.vendor===r.picked);
@@ -834,14 +865,13 @@ function details(r){
   ?' <button data-upload-local-quote="'+localAttachments.indexOf(q)+'">Enviar ao Drive</button>':'');
  const approval=r.approval?'<p class="alert ok">Aprovação registrada · '+esc(r.approval.vendor)+' · '+cash(r.approval.price)+' · '+esc(r.approval.reason)+(r.approval.caveat?' · Ressalva '+esc(r.approval.caveat):'')+'</p>':'';
  open(code(r)+' · '+r.title,registeredLine(r.registeredBy)+requesterLine(r.requester)+reasonLine(requestReason(batchId(r)))+'<p class="meta"><span class="tag">'+states[r.status]+'</span> · '+esc(r.center)+' · '+esc(r.category)+'</p><p>'+esc(r.qty)+' '+esc(r.unit)+' · Data necessária '+esc(r.need.split('-').reverse().join('/'))+'<br>'+esc(r.reason)+'</p><p class="muted">Fornecedor homologado indicado na abertura · '+esc(vendor(r.preferred)?.name||'A definir no orçamento')+'</p>'+approval+
- '<button id="backBatch">Voltar à solicitação</button>'+orderLinks([r])+budgetInfo(r)+quoteValueSummary(r)+
+ '<button id="backBatch">Voltar à solicitação</button>'+
  (analysis?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<div class="actions"><button class="primary" value="quote">Iniciar cotação</button></div></form>':'')+
- '<div class="actions"><button id="attachQuote">Anexar orçamento</button></div>'+
- (r.quoteDocuments?.length?'<ul>'+r.quoteDocuments.map(doc=>'<li>'+(doc.supplier?esc(doc.supplier)+' · ':'')+attachmentLink(doc)+'</li>').join('')+'</ul>':'')+
- '<h3>Cotações ('+r.quotes.length+' de '+required(r)+' exigidas)</h3><div class="scroll"><table><thead><tr><th>Fornecedor</th><th>Bruto</th><th>Desconto</th><th>Final</th><th>Prazo e pagamento</th><th>Comprovante</th><th>Validação na categoria</th></tr></thead><tbody>'+r.quotes.map(q=>'<tr><td>'+esc(vendor(q.vendor).name)+(q.vendor===r.picked?' · Indicado':'')+'</td><td>'+cash(q.gross??q.price)+'</td><td>'+cash(q.discount??0)+'</td><td>'+cash(q.price)+(q===cheapest?'<br><small>Menor custo</small>':'')+'</td><td>'+esc(q.days)+' d · '+esc(paymentLabel(q))+(q.wholesale?'<br><small>'+esc(q.wholesale)+'</small>':'')+'</td><td>'+esc(q.evidence)+'<br>'+attachmentLink(q)+'</td><td>'+esc(validation(q.vendor,r.category))+(admin()&&(edit||review)?' <button data-validate="'+q.vendor+'">Avaliar</button>':'')+(edit&&!r.returnToAnalysis?' <button data-quote="'+q.vendor+'">Editar cotação</button>':'')+'</td></tr>').join('')+'</tbody></table></div>'+
- (edit?'<div class="actions"><button id="editRequest">Editar item</button>'+(!r.returnToAnalysis?'<button id="addVendor">Cadastrar fornecedor</button><button id="addQuote">Adicionar cotação</button>':'')+'</div>':'')+
+ quoteCards(r,edit,review,cheapest,attachmentLink)+
+ (edit?'<div class="actions"><button id="editRequest">Editar item</button></div>':'')+
+ orderLinks([r])+budgetInfo(r)+quoteValueSummary(r)+
  (edit&&r.status==='fix'&&r.returnToAnalysis?'<div class="actions"><button class="primary" id="retryAnalysis">Voltar à cotação</button></div>':'')+
- (edit&&!r.returnToAnalysis&&r.quotes.length?'<form id="form">'+field('Fornecedor indicado','<select name="picked" required>'+r.quotes.map(q=>'<option value="'+q.vendor+'" '+(q.vendor===(r.picked||cheapest?.vendor)?'selected':'')+'>'+esc(vendor(q.vendor).name)+'</option>').join('')+'</select>')+field('Justificativa da escolha','<textarea name="choice" required>'+esc(r.choice)+'</textarea>')+'<button class="primary">Salvar fornecedor indicado</button><p id="quoteSubmitError" role="alert"></p></form>':'')+
+ (edit&&!r.returnToAnalysis&&r.quotes.length?'<form id="form">'+field('Fornecedor indicado','<select name="picked" required>'+r.quotes.map(q=>'<option value="'+q.vendor+'" '+(q.vendor===(r.picked||cheapest?.vendor)?'selected':'')+'>'+esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+'</option>').join('')+'</select>')+field('Justificativa da escolha','<textarea name="choice" required>'+esc(r.choice)+'</textarea>')+'<button class="primary">Salvar fornecedor indicado</button><p id="quoteSubmitError" role="alert"></p></form>':'')+
  (picked&&!edit?'<p><strong>Indicação.</strong> '+esc(vendor(picked.vendor).name)+' · '+esc(r.choice)+'</p>':'')+
  (review?'<form id="form">'+(picked&&validation(picked.vendor,r.category)!=='Validado'?'<p class="alert">Aprovação bloqueada até validar o fornecedor indicado nesta categoria.</p>':'')+field('Parecer da decisão','<textarea name="decision" required></textarea>')+field('Ressalvas (opcional)','<textarea name="caveat"></textarea>')+'<div class="actions"><button class="primary" value="approved">Aprovar</button><button value="fix">Devolver para ajustes</button><button value="denied">Reprovar</button></div><p id="error" role="alert"></p></form>':'')+
  (r.status==='ordered'?deliveryPanel(r):'')+
@@ -849,7 +879,8 @@ function details(r){
  marketActualSummary(r)+(fiscalAllowed(r)?fiscalPanel(r):'')+
  '<details class="info"><summary>Histórico</summary><ul>'+r.log.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>');
  $('backBatch').onclick=()=>batchDetails(batchId(r));
- $('attachQuote').onclick=()=>quoteAttachmentForm(r);
+ if($('attachQuote'))$('attachQuote').onclick=()=>quoteAttachmentForm(r);
+ if($('addQuote'))$('addQuote').onclick=()=>quoteForm(r);
  wireLocalQuoteUploads(r);
  wireOrders();
  if($('linkBudget'))$('linkBudget').onclick=()=>linkLegacyBudget(r);
@@ -868,7 +899,7 @@ function details(r){
  if(r.status==='ordered')$('deliveryUpdate').onclick=()=>deliveryForm(r);
  document.querySelectorAll('[data-validate]').forEach(b=>b.onclick=()=>validateForm(vendor(b.dataset.validate),r));
  document.querySelectorAll('[data-quote]').forEach(b=>b.onclick=()=>quoteForm(r,r.quotes.find(q=>q.vendor===Number(b.dataset.quote))));
- if(edit){$('editRequest').onclick=()=>requestForm(r);if(!r.returnToAnalysis){$('addVendor').onclick=()=>vendorForm(r);$('addQuote').onclick=()=>quoteForm(r);}
+ if(edit){$('editRequest').onclick=()=>requestForm(r);
  if($('form'))submit(f=>{if(!editable(r)||!f.get('choice').trim())return;
  const quote=r.quotes.find(q=>q.vendor===Number(f.get('picked')));
  if(!quote)return;
