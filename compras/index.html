@@ -273,9 +273,41 @@ const requestReason=id=>db.purchaseReasons?.[id]||legacyPurchaseReason(db.reques
 const reasonLine=reason=>'<p><strong>Motivo da necessidade</strong> · '+esc(reason||'Não informado')+'</p>';
 const registeredLine=name=>'<p><strong>Registrado por</strong> · '+esc(name||'Não informado')+'</p>';
 const requesterLine=name=>'<p><strong>Solicitante</strong> · '+esc(name||'Não informado')+'</p>';
-function batchQuoteSummary(r){
- const names=r.quotes.map(q=>esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+' · '+cash(q.price));
- return names.length?'<strong>'+names.length+' registrado(s)</strong><br><small>'+names.join('<br>')+'</small>':'<small>Nenhum orçamento registrado</small>';
+function estimateLabel(r){
+ return r.estimate!=null&&String(r.estimate).trim()!==''?cash(r.estimate):'Não informado';
+}
+function quotedValue(r){return r.approval?.price??selectedQuote(r)?.price;}
+function indicatedSupplier(r){
+ const quote=selectedQuote(r);
+ return r.approval?.vendor||(quote?vendor(quote.vendor)?.name:'')||'A indicar';
+}
+function sharedQuoteDocuments(id){return db.batchQuoteDocuments?.[id]||[];}
+function batchQuoteLinks(items){
+ const docs=sharedQuoteDocuments(batchId(items[0]));
+ const links=items.flatMap(r=>[...r.quotes,...(r.quoteDocuments||[])].filter(hasQuoteAttachment).map(doc=>
+  '<li>'+esc(code(r)+' · '+r.title)+' · '+esc(vendor(doc.vendor)?.name||doc.supplier||'Proposta')+' · '+quoteAttachmentLink(doc)+'</li>'));
+ return '<section><h3>Orçamentos · links e comprovantes</h3><h4>Da solicitação inteira</h4>'+
+  (docs.length?'<ul>'+docs.map(doc=>'<li>'+driveDocumentLink(doc.url,esc(doc.label))+'</li>').join('')+'</ul>':'<p class="muted">Nenhum link geral cadastrado.</p>')+
+  (items.some(editable)?'<button id="addBatchQuoteLink">+ Adicionar link da solicitação</button>':'')+
+  (links.length?'<details class="info"><summary>Documentos por item ('+links.length+')</summary><ul>'+links.join('')+'</ul></details>':'')+'</section>';
+}
+function addBatchQuoteLink(id){
+ const canEdit=()=>visible().some(item=>batchId(item)===id&&editable(item));
+ if(!canEdit())return;
+ open('Adicionar orçamento da solicitação','<form id="form">'+
+  field('Identificação do orçamento','<input name="label" maxlength="120" required placeholder="Ex. Fornecedor e número da proposta">')+
+  driveDocumentField('quotes','Link direto do orçamento no Drive')+
+  '<p id="batchQuoteLinkError" role="alert"></p><div class="actions"><button class="primary">Salvar link</button><button type="button" id="cancelBatchQuoteLink">Cancelar</button></div></form>');
+ $('cancelBatchQuoteLink').onclick=()=>batchDetails(id);
+ submit(form=>{
+  if(!canEdit())return;
+  const url=driveFileUrl(form.get('driveUrl')),label=form.get('label').trim();
+  if(!url||!label){$('batchQuoteLinkError').textContent='Informe a identificação e o link direto do arquivo no Drive.';return;}
+  const docs=sharedQuoteDocuments(id);
+  if(docs.some(doc=>doc.url===url)){$('batchQuoteLinkError').textContent='Este link já está na solicitação.';return;}
+  (db.batchQuoteDocuments??={})[id]=[...docs,{id:crypto.randomUUID(),label,url}];
+  save();batchDetails(id);
+ });
 }
 function canRemoveQuoteItem(r){
  return editable(r)&&!r.orderId&&!r.approval;
@@ -309,8 +341,8 @@ function batchDetails(id){
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Orçamentos por fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+batchQuoteSummary(r)+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
- (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+quoteComparison(items)+quoteReviewPanel(items)+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
+ (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
  document.querySelectorAll('[data-edit-quote-item]').forEach(b=>b.onclick=()=>requestForm(items.find(r=>r.id===Number(b.dataset.editQuoteItem)),()=>batchDetails(id)));
@@ -319,10 +351,7 @@ function batchDetails(id){
  wireOrders();
  wireInactive('request',id);
  wireQuoteSubmission(id);
- document.querySelectorAll('[data-cotate-item]').forEach(b=>b.onclick=()=>{
-  const item=items.find(r=>r.id===Number(b.dataset.cotateItem));
-  if(item)quoteForm(item);
- });
+ if($('addBatchQuoteLink'))$('addBatchQuoteLink').onclick=()=>addBatchQuoteLink(id);
  if(admin()&&reviews.length)wireApproval(items,reviews);
  if(pending.length)$('form').onsubmit=e=>{
   e.preventDefault();
@@ -774,10 +803,11 @@ function quoteForm(r,q,selectedVendor){
  const number=q?r.quotes.indexOf(q)+1:r.quotes.length+1;
  open((q?'Editar orçamento ':'Adicionar orçamento ')+number,'<p><strong>Item</strong> · '+esc(r.title)+'</p><div class="actions"><button id="backQuoteItem">Voltar aos orçamentos</button>'+(!q?'<button id="createQuoteVendor">Cadastrar fornecedor</button>':'')+'</div>'+(!vendors.length?'<p class="alert">Todos os fornecedores ativos já têm orçamento neste item ou ainda não há fornecedores cadastrados.</p>':'')+'<form id="form">'+field('Fornecedor'+help('Selecione o fornecedor responsável por este orçamento. Cada cotação deve estar vinculada a um fornecedor distinto.'),'<select name="vendor" required><option value="">Selecione</option>'+vendors.map(v=>'<option value="'+v.id+'" '+(v.id===(q?.vendor||selectedVendor||Number(r.preferred))?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>')+'<div class="grid">'+field('Valor bruto com frete (R$)'+help('Informe o valor total apresentado pelo fornecedor antes do desconto, já incluindo o frete quando aplicável.'),'<input name="gross" id="quoteGross" type="number" min="0.01" step="0.01" required value="'+esc(q?.gross??q?.price)+'">')+
  field('Desconto (R$)'+help('Informe o desconto em reais. Se não houver, mantenha zero.'),'<input name="discount" id="quoteDiscount" type="number" min="0" step="0.01" value="'+esc(q?.discount??0)+'">')+
- field('Valor final (R$)'+help('Calculado automaticamente: valor bruto menos o desconto.'),'<output id="quoteFinal" for="quoteGross quoteDiscount"></output>')+field('Prazo de entrega (dias)'+help('Quantidade de dias prometida pelo fornecedor para entregar o bem ou concluir o serviço.'),'<input name="days" type="number" min="0" required value="'+esc(q?.days)+'">')+'</div>'+field('Forma de pagamento'+help('Escolha o meio de pagamento proposto pelo fornecedor.'),'<select name="method" id="quoteMethod" required><option value="">Selecione</option>'+options(['Cartão de crédito','Cartão do atacado','Boleto','Pix'],q?.method)+'</select>')+
+ field('Valor orçado (R$)'+help('Valor bruto menos o desconto. Informe apenas a parcela deste item quando a proposta cobrir vários itens.'),'<output id="quoteFinal" for="quoteGross quoteDiscount"></output>')+field('Prazo de entrega (dias)'+help('Quantidade de dias prometida pelo fornecedor para entregar o bem ou concluir o serviço.'),'<input name="days" type="number" min="0" required value="'+esc(q?.days)+'">')+'</div>'+field('Forma de pagamento'+help('Escolha o meio de pagamento proposto pelo fornecedor.'),'<select name="method" id="quoteMethod" required><option value="">Selecione</option>'+options(['Cartão de crédito','Cartão do atacado','Boleto','Pix'],q?.method)+'</select>')+
  field('Condição de pagamento'+help('Informe vencimento, pagamento à vista, parcelamento e demais condições comerciais.'),'<input name="payment" required value="'+esc(q?.payment)+'" placeholder="Ex. à vista, vencimento ou número de parcelas">')+
  field('Autorização para pagamento com cartão'+help('Obrigatório apenas para pagamentos com cartão. Registre quem autorizou ou a referência da autorização.'),'<input name="authorization" id="quoteAuthorization" value="'+esc(q?.authorization)+'" placeholder="Referência da autorização">')+
- (r.market?field('Conferência da compra em atacado'+help('Confirme se os descontos e benefícios do cartão do atacado foram considerados.'),'<select name="wholesale" required><option value="">Selecione</option>'+options(['Atacado · desconto com cartão conferido','Atacado · cartão indisponível ou sem desconto'],q?.wholesale)+'</select>'):'')+field('Referência do orçamento'+help('Informe o número da proposta, orçamento ou outra referência que permita localizar o documento.'),'<input name="evidence" required value="'+esc(q?.evidence)+'" placeholder="Número da proposta ou referência do comprovante">')+driveDocumentField('quotes','Link do orçamento no Drive',q?.attachment?.url)+field('Anexar orçamento do fornecedor (PDF, JPG, PNG · até 2 MB)'+help('Anexe o documento recebido do fornecedor ou informe o link correspondente no Drive.'),'<input name="quoteFile" type="file" accept=".pdf,.jpg,.jpeg,.png">')+
+ (r.market?field('Conferência da compra em atacado'+help('Confirme se os descontos e benefícios do cartão do atacado foram considerados.'),'<select name="wholesale" required><option value="">Selecione</option>'+options(['Atacado · desconto com cartão conferido','Atacado · cartão indisponível ou sem desconto'],q?.wholesale)+'</select>'):'')+field('Referência do orçamento'+help('Informe o número da proposta, orçamento ou outra referência que permita localizar o documento.'),'<input name="evidence" required value="'+esc(q?.evidence)+'" placeholder="Número da proposta ou referência do comprovante">')+driveDocumentField('quotes','Link do orçamento no Drive',q?.attachment?.url)+
+ (sharedQuoteDocuments(batchId(r)).length?field('Usar orçamento da solicitação inteira','<select id="useBatchQuote"><option value="">Selecionar link já cadastrado</option>'+sharedQuoteDocuments(batchId(r)).map(doc=>'<option value="'+esc(doc.url)+'">'+esc(doc.label)+'</option>').join('')+'</select>'):'')+field('Anexar orçamento do fornecedor (PDF, JPG, PNG · até 2 MB)'+help('Anexe o documento recebido do fornecedor ou informe o link correspondente no Drive.'),'<input name="quoteFile" type="file" accept=".pdf,.jpg,.jpeg,.png">')+
  (q?.attachment?'<p>Arquivo atual · '+esc(q.attachment.name)+'</p>':'')+
  '<p id="quoteError" role="alert"></p><button id="saveQuote" class="primary">Salvar cotação</button></form>');
  $('backQuoteItem').onclick=()=>details(r);
@@ -791,6 +821,7 @@ function quoteForm(r,q,selectedVendor){
  };
  $('quoteGross').oninput=showFinal;$('quoteDiscount').oninput=showFinal;showFinal();
  const form=$('form');
+ if($('useBatchQuote'))$('useBatchQuote').onchange=e=>{if(e.target.value)form.elements.driveUrl.value=e.target.value;};
  let uploadId=crypto.randomUUID();
  form.elements.quoteFile.onchange=()=>{uploadId=crypto.randomUUID()};
  submit(async f=>{
@@ -880,17 +911,17 @@ function quoteCards(r,edit,review,cheapest,attachmentLink){
  const count=r.quotes.length;
  const cards=r.quotes.map((q,index)=>{
   const supplier=vendor(q.vendor);
-  return '<article class="card"><small>Orçamento '+(index+1)+'</small><h4>'+esc(supplier?.name||'Fornecedor não localizado')+'</h4>'+
+  return '<li><strong>'+esc(supplier?.name||'Fornecedor não localizado')+'</strong> · '+cash(q.price)+' · '+attachmentLink(q)+'<details><summary>Detalhes da proposta '+(index+1)+'</summary>'+
    '<p><strong>'+cash(q.price)+'</strong> · Valor final'+(q===cheapest?' · Menor custo':'')+(q.vendor===r.picked?' · Indicado':'')+'</p>'+
    '<p><small>Bruto '+cash(q.gross??q.price)+' · Desconto '+cash(q.discount??0)+'</small></p>'+
    '<p>'+esc(q.days)+' dias · '+esc(paymentLabel(q))+(q.wholesale?'<br>'+esc(q.wholesale):'')+'</p>'+
    '<p>'+esc(validation(q.vendor,r.category))+'</p><p>'+esc(q.evidence)+'<br>'+(attachmentLink(q)||'<small>Sem arquivo anexado</small>')+'</p>'+
    '<div class="actions">'+(supplier&&admin()&&(edit||review)?'<button data-validate="'+q.vendor+'">Avaliar fornecedor</button>':'')+
-   (supplier&&!supplier.deleted&&canQuote?'<button data-quote="'+q.vendor+'">Editar orçamento</button>':'')+'</div></article>';
+   (supplier&&!supplier.deleted&&canQuote?'<button data-quote="'+q.vendor+'">Editar orçamento</button>':'')+'</div></details></li>';
  }).join('');
  return '<section class="quote-area"><div class="row spread"><div><h3>Orçamentos do item</h3><small>'+count+' registrado(s) · Mínimo exigido: '+required(r)+'</small></div>'+
   (canQuote?'<button class="primary" id="addQuote">+ Adicionar orçamento '+(count+1)+'</button>':'')+'</div>'+
-  (cards?'<div class="quote-cards">'+cards+'</div>':'<p class="muted">Nenhum orçamento registrado para este item.</p>')+
+  (cards?'<ul>'+cards+'</ul>':'<p class="muted">Nenhum orçamento registrado para este item.</p>')+
   '<details class="info"><summary>Documentos complementares'+(r.quoteDocuments?.length?' ('+r.quoteDocuments.length+')':'')+'</summary>'+
   (r.quoteDocuments?.length?'<ul>'+r.quoteDocuments.map(doc=>'<li>'+(doc.supplier?esc(doc.supplier)+' · ':'')+attachmentLink(doc)+'</li>').join('')+'</ul>':'')+
   '<div class="actions"><button id="attachQuote">Anexar documento complementar</button></div></details></section>';
@@ -904,14 +935,14 @@ function details(r){
   ?' <button data-upload-local-quote="'+localAttachments.indexOf(q)+'">Enviar ao Drive</button>':'');
  const approval=r.approval?'<p class="alert ok">Aprovação registrada · '+esc(r.approval.vendor)+' · '+cash(r.approval.price)+' · '+esc(r.approval.reason)+(r.approval.caveat?' · Ressalva '+esc(r.approval.caveat):'')+'</p>':'';
  open(code(r)+' · '+r.title,registeredLine(r.registeredBy)+requesterLine(r.requester)+reasonLine(requestReason(batchId(r)))+'<p class="meta"><span class="tag">'+states[r.status]+'</span> · '+esc(r.center)+' · '+esc(r.category)+'</p><p>'+esc(r.qty)+' '+esc(r.unit)+' · Data necessária '+esc(r.need.split('-').reverse().join('/'))+'<br>'+esc(r.reason)+'</p><p class="muted">Fornecedor homologado indicado na abertura · '+esc(vendor(r.preferred)?.name||'A definir no orçamento')+'</p>'+approval+
- '<button id="backBatch">Voltar à solicitação</button>'+
+ '<button id="backBatch">Voltar à solicitação</button>'+quoteValueSummary(r)+
  (analysis?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<div class="actions"><button class="primary" value="quote">Iniciar cotação</button></div></form>':'')+
- quoteCards(r,edit,review,cheapest,attachmentLink)+
  (edit?'<div class="actions"><button id="editRequest">Editar item</button></div>':'')+
- orderLinks([r])+budgetInfo(r)+quoteValueSummary(r)+
+ orderLinks([r])+
  (edit&&r.status==='fix'&&r.returnToAnalysis?'<div class="actions"><button class="primary" id="retryAnalysis">Voltar à cotação</button></div>':'')+
- (edit&&!r.returnToAnalysis&&r.quotes.length?'<form id="form">'+field('Fornecedor indicado','<select name="picked" required>'+r.quotes.map(q=>'<option value="'+q.vendor+'" '+(q.vendor===(r.picked||cheapest?.vendor)?'selected':'')+'>'+esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+'</option>').join('')+'</select>')+field('Justificativa da escolha','<textarea name="choice" required>'+esc(r.choice)+'</textarea>')+'<button class="primary">Salvar fornecedor indicado</button><p id="quoteSubmitError" role="alert"></p></form>':'')+
- (picked&&!edit?'<p><strong>Indicação.</strong> '+esc(vendor(picked.vendor).name)+' · '+esc(r.choice)+'</p>':'')+
+ (edit&&!r.returnToAnalysis&&r.quotes.length?'<form id="form">'+field('Fornecedor indicado','<select name="picked" required>'+r.quotes.map(q=>'<option value="'+q.vendor+'" '+(q.vendor===(r.picked||cheapest?.vendor)?'selected':'')+'>'+esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+'</option>').join('')+'</select>')+field('Valor orçado do fornecedor selecionado','<output id="indicatedQuoteValue"></output>')+field('Justificativa da escolha','<textarea name="choice" required>'+esc(r.choice)+'</textarea>')+'<button class="primary">Salvar fornecedor indicado</button><p id="quoteSubmitError" role="alert"></p></form>':'')+
+ (picked&&!edit&&r.choice?'<p><strong>Justificativa</strong> · '+esc(r.choice)+'</p>':'')+
+ quoteCards(r,edit,review,cheapest,attachmentLink)+budgetInfo(r)+
  (review?'<form id="form">'+(picked&&validation(picked.vendor,r.category)!=='Validado'?'<p class="alert">Aprovação bloqueada até validar o fornecedor indicado nesta categoria.</p>':'')+field('Parecer da decisão','<textarea name="decision" required></textarea>')+field('Ressalvas (opcional)','<textarea name="caveat"></textarea>')+'<div class="actions"><button class="primary" value="approved">Aprovar</button><button value="fix">Devolver para ajustes</button><button value="denied">Reprovar</button></div><p id="error" role="alert"></p></form>':'')+
  (r.status==='ordered'?deliveryPanel(r):'')+
  (['approved','ordered'].includes(r.status)?'<form id="form">'+field(r.status==='approved'?'Referência da compra realizada':'Referência do recebimento','<input name="ref" required>')+'<button class="primary">'+(r.status==='approved'?'Registrar compra':'Confirmar recebimento')+'</button></form>':'')+
@@ -938,6 +969,14 @@ function details(r){
  if(r.status==='ordered')$('deliveryUpdate').onclick=()=>deliveryForm(r);
  document.querySelectorAll('[data-validate]').forEach(b=>b.onclick=()=>validateForm(vendor(b.dataset.validate),r));
  document.querySelectorAll('[data-quote]').forEach(b=>b.onclick=()=>quoteForm(r,r.quotes.find(q=>q.vendor===Number(b.dataset.quote))));
+ if($('indicatedQuoteValue')){
+  const select=$('form').elements.picked;
+  const show=()=>{
+   const quote=r.quotes.find(q=>q.vendor===Number(select.value));
+   $('indicatedQuoteValue').textContent=quote?cash(quote.price):'—';
+  };
+  select.onchange=show;show();
+ }
  if(edit){$('editRequest').onclick=()=>requestForm(r);
  if($('form'))submit(f=>{if(!editable(r)||!f.get('choice').trim())return;
  const quote=r.quotes.find(q=>q.vendor===Number(f.get('picked')));
@@ -1257,23 +1296,10 @@ function quoteAttachmentLink(q){
 }
 function quoteValueSummary(r,includeEstimate=true){
  if(!r)return '';
- const final=r.approval?.price??selectedQuote(r)?.price;
- const estimate=r.estimate!==undefined&&r.estimate!==null&&String(r.estimate).trim()!==''?cash(r.estimate):'Não informado';
- return '<div class="grid">'+(includeEstimate?'<p><strong>Valor estimado da solicitação</strong><br>'+estimate+'</p>':'')+
- '<p><strong>Valor final '+(r.approval?'aprovado':'negociado')+'</strong><br>'+(final!=null?cash(final):'Aguardando indicação de fornecedor')+'</p></div>';
-}
-function quoteReviewPanel(items){
- const rows=items.filter(r=>['quote','fix','review'].includes(r.status));
- if(!rows.length)return '';
- return '<section><h3>Valores e comprovantes por item</h3>'+rows.map(r=>{
-  const attached=new Set(comparableQuotes(r).filter(hasQuoteAttachment).map(q=>q.vendor)).size;
-  return '<div class="card"><h4>'+esc(r.title)+' · '+esc(r.qty)+' '+esc(r.unit)+'</h4>'+quoteValueSummary(r)+
-  '<p>'+r.quotes.length+' cotação(ões) registrada(s) · <strong>'+attached+' de '+required(r)+' anexos exigidos</strong></p>'+
-  (r.choice?'<p><strong>Justificativa da escolha</strong> · '+esc(r.choice)+'</p>':'')+
-  (r.quotes.length?'<div class="scroll"><table><thead><tr><th>Fornecedor</th><th>Valor bruto</th><th>Desconto</th><th>Valor final</th><th>Orçamento anexado</th></tr></thead><tbody>'+
-  r.quotes.map(q=>'<tr><td>'+esc(vendor(q.vendor)?.name||'Fornecedor')+(q.vendor===r.picked?' · Indicado':'')+'</td><td>'+cash(q.gross??q.price)+'</td><td>'+cash(q.discount??0)+'</td><td>'+cash(q.price)+'</td><td>'+quoteAttachmentLink(q)+'</td></tr>').join('')+'</tbody></table></div>':'')+
-  (editable(r)&&!r.returnToAnalysis?'<div class="actions"><button data-cotate-item="'+r.id+'">Registrar cotação e anexar orçamento</button></div>':'')+'</div>';
- }).join('')+'</section>';
+ const final=quotedValue(r);
+ return '<div class="grid">'+(includeEstimate?'<p><strong>Valor estimado</strong><br>'+estimateLabel(r)+'</p>':'')+
+ '<p><strong>'+(r.approval?'Valor aprovado':'Valor orçado')+'</strong><br>'+(final!=null?cash(final):'Aguardando indicação de fornecedor')+'</p>'+
+ '<p><strong>Fornecedor indicado</strong><br>'+esc(indicatedSupplier(r))+'</p></div>';
 }
 function paymentLabel(q){
  return [q.method,q.payment,q.authorization?'Autorização '+q.authorization:''].filter(Boolean).join(' · ');
