@@ -309,11 +309,19 @@ function addBatchQuoteLink(id){
   save();batchDetails(id);
  });
 }
+function canEditRequestItem(r){
+ return visible().includes(r)&&['analysis','quote','fix'].includes(r.status)&&!r.orderId&&!r.approval;
+}
+function newItemStage(items){
+ if(!items.length||!items.every(canEditRequestItem))return null;
+ if(items.some(r=>r.status==='quote'||r.status==='fix'))return 'quote';
+ return 'analysis';
+}
 function canRemoveQuoteItem(r){
- return editable(r)&&!r.orderId&&!r.approval;
+ return canEditRequestItem(r);
 }
 function quoteItemActions(r,canRemove){
- if(!editable(r))return '';
+ if(!canEditRequestItem(r))return '';
  return '<div class="actions"><button data-edit-quote-item="'+r.id+'">Editar item</button>'+
   (canRemove&&canRemoveQuoteItem(r)?'<button data-remove-quote-item="'+r.id+'">Excluir item</button>':'')+'</div>';
 }
@@ -324,7 +332,7 @@ async function removeQuoteItem(r){
  const warning=r.quotes.length||r.quoteDocuments?.length?' As cotações e os comprovantes vinculados sairão da visualização da solicitação.':'';
  if(!confirm('Excluir o item “'+r.title+'” da solicitação '+protocol(id)+'?'+warning)||!canRemove())return;
  r.removedDuringQuote=true;
- log(r,'Excluiu o item durante a cotação.');
+ log(r,'Excluiu o item da solicitação.');
  save();
  batchDetails(id);
  if(!portalProfile){note('Item excluído da solicitação.');return;}
@@ -341,9 +349,10 @@ function batchDetails(id){
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
+ if($('includeBatchItem'))$('includeBatchItem').onclick=()=>requestForm(null,()=>batchDetails(id),id);
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
  document.querySelectorAll('[data-edit-quote-item]').forEach(b=>b.onclick=()=>requestForm(items.find(r=>r.id===Number(b.dataset.editQuoteItem)),()=>batchDetails(id)));
  document.querySelectorAll('[data-remove-quote-item]').forEach(b=>b.onclick=()=>removeQuoteItem(items.find(r=>r.id===Number(b.dataset.removeQuoteItem))));
@@ -477,13 +486,24 @@ function render(){
  }
 }
 function submit(handler){$('form').onsubmit=e=>{e.preventDefault();handler(new FormData(e.target))}}
-function requestForm(r,back){
- if(r&&(!visible().includes(r)||!['quote','fix'].includes(r.status)))return;
- open(r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,r?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(r?.need)+'">')+'</div>'+field('Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred)+'</select>')+
- field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(r)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><div class="actions"><button class="primary">Salvar alterações</button>'+(r?'<button type="button" id="cancelItemEdit">Cancelar</button>':'')+'</div></form>');
- if(r)$('cancelItemEdit').onclick=()=>back?back():details(r);
- wireBudgetFields(r);
- submit(f=>{if(r&&!editable(r))return;const data=Object.fromEntries(f),current=r||{id:nextId(db.requests),owner:ownerKey(),status:'quote',quotes:[],log:[]};
+function requestForm(r,back,includeInBatch){
+ const currentItems=()=>visible().filter(item=>batchId(item)===includeInBatch);
+ const adding=includeInBatch!=null;
+ if(r&&!canEditRequestItem(r))return;
+ if(adding&&!newItemStage(currentItems()))return;
+ const defaults=r??(adding?{center:currentItems()[0].center,need:currentItems()[0].need}:undefined);
+ open(adding?'Incluir item · '+protocol(includeInBatch):r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,defaults?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(defaults?.need)+'">')+'</div>'+field('Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred)+'</select>')+
+ field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(defaults)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><div class="actions"><button class="primary">'+ (adding?'Incluir item':'Salvar alterações')+'</button>'+((r||adding)?'<button type="button" id="cancelItemEdit">Cancelar</button>':'')+'</div></form>');
+ if(r||adding)$('cancelItemEdit').onclick=()=>back?back():details(r);
+ wireBudgetFields(defaults);
+ submit(f=>{
+ if(r&&!canEditRequestItem(r))return;
+ const items=adding?currentItems():[],stage=adding?newItemStage(items):'quote';
+ if(!stage){$('editBudgetError').textContent='A solicitação avançou de etapa. Volte para conferir os itens.';return;}
+ const data=Object.fromEntries(f);
+ data.title=data.title.trim();
+ if(!data.title){$('editBudgetError').textContent='Informe a descrição do item.';return;}
+ const current=r||{id:nextPurchaseId(),owner:ownerKey(),status:stage,quotes:[],log:[]};
  data.category=budgetLine(data.budgetId)?.category;
  data.budgetSnapshot=publishedBudget.find(line=>line.id===data.budgetId)??(data.budgetId===r?.budgetId?r?.budgetSnapshot:undefined);
  if(data.preferred&&validation(data.preferred,data.category)!=='Validado'){$('editBudgetError').textContent='Selecione um fornecedor homologado para a rubrica.';return}
@@ -493,8 +513,16 @@ function requestForm(r,back){
  if(!confirm('Alterar a especificação, o prazo ou a categoria limpa as cotações atuais. Continuar?'))return;
  current.quotes=[];current.picked=null;current.choice='';current.exception='';log(current,'Reabriu a cotação após alterar o pedido.');
  }
- if(!r)current.minimum=3;
- Object.assign(current,data);if(!r)db.requests.unshift(current);log(current,r?'Atualizou a solicitação.':'Registrou a solicitação.');tab='requests';save();if(back)back();else details(current)});
+ if(adding){
+  const source=items[0];
+  const line=Math.max(1,...db.requests.filter(item=>batchId(item)===includeInBatch).map(item=>Number(item.line)||1))+1;
+  Object.assign(current,{batch:includeInBatch,line,batchTitle:batchTitle(items),
+   acquisitionType:source.acquisitionType,activity:source.activity,requester:source.requester,
+   registeredBy:source.registeredBy,demandId:source.demandId,owner:source.owner,market:source.market});
+ }
+ if(!r)current.minimum=required(current);
+ Object.assign(current,data);if(!r)db.requests.push(current);
+ log(current,r?'Atualizou o item.':adding?'Incluiu item na solicitação.':'Registrou a solicitação.');tab='requests';save();if(back)back();else details(current)});
 }
 function log(r,message){r.log.unshift(new Date().toLocaleString('pt-BR')+' · '+actor()+' · '+message)}
 const supplierFields=[
