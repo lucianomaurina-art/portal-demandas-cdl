@@ -69,7 +69,7 @@ const validation=(id,category)=>{
  return Object.values(supplier?.status||{}).includes('Validado')?'Validado':'Homologação pendente';
 };
 const required=r=>r.market?1:3;
-const visible=()=>db.requests.filter(r=>!r.inactive);
+const visible=()=>db.requests.filter(r=>!r.inactive&&!r.removedDuringQuote);
 const nextId=list=>Math.max(0,...list.map(x=>x.id))+1;
 let tab='demands',filter='';
 const itemDescriptionHint='Ex.: Papel A4 branco, 75 g/m², resma de 500 folhas';
@@ -86,6 +86,7 @@ function mergeConcurrent(base,local,remote){
  if(remote===undefined)return clone(local);
  if(same(local,base))return clone(remote);
  if(same(remote,base))return clone(local);
+ if(base&&local?.removedDuringQuote&&!base.removedDuringQuote&&remote&&!remote.removedDuringQuote)return clone(remote);
  if(Array.isArray(local)&&Array.isArray(remote)){
   if(local.every(x=>x&&typeof x==='object'&&x.id!==undefined)&&remote.every(x=>x&&typeof x==='object'&&x.id!==undefined)){
    const baseMap=new Map((Array.isArray(base)?base:[]).map(x=>[String(x.id),x]));
@@ -117,8 +118,16 @@ function flushCloudSave(){
    }catch(error){
     if(error.code==='CONFLICT'){
      const latest=await parent.loadPurchasePortalState(window);
-     snapshot=mergeConcurrent(base,snapshot,normalizeState(latest.payload));
-     db=snapshot;cloudVersion=Number(latest.version);cloudBase=clone(normalizeState(latest.payload));cloudSavePending=true;
+     const remote=normalizeState(latest.payload);
+     snapshot=mergeConcurrent(base,snapshot,remote);
+     // Keep the final item if two users try to remove different items at once.
+     for(const row of remote.requests){
+      if(row.inactive||row.removedDuringQuote)continue;
+      if(snapshot.requests.some(item=>batchId(item)===batchId(row)&&!item.inactive&&!item.removedDuringQuote))continue;
+      const index=snapshot.requests.findIndex(item=>item.id===row.id&&item.removedDuringQuote);
+      if(index!==-1)snapshot.requests[index]=row;
+     }
+     db=snapshot;cloudVersion=Number(latest.version);cloudBase=clone(remote);cloudSavePending=true;
      try{storeLocal()}catch{}
      render();note('As alterações de outro usuário foram incorporadas. Salvando novamente...');
     }else{
@@ -268,15 +277,44 @@ function batchQuoteSummary(r){
  const names=r.quotes.map(q=>esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+' · '+cash(q.price));
  return names.length?'<strong>'+names.length+' registrado(s)</strong><br><small>'+names.join('<br>')+'</small>':'<small>Nenhum orçamento registrado</small>';
 }
+function canRemoveQuoteItem(r){
+ return editable(r)&&!r.orderId&&!r.approval;
+}
+function quoteItemActions(r,canRemove){
+ if(!editable(r))return '';
+ return '<div class="actions"><button data-edit-quote-item="'+r.id+'">Editar item</button>'+
+  (canRemove&&canRemoveQuoteItem(r)?'<button data-remove-quote-item="'+r.id+'">Excluir item</button>':'')+'</div>';
+}
+async function removeQuoteItem(r){
+ const id=batchId(r);
+ const canRemove=()=>canRemoveQuoteItem(r)&&visible().some(item=>item!==r&&batchId(item)===id);
+ if(!canRemove())return;
+ const warning=r.quotes.length||r.quoteDocuments?.length?' As cotações e os comprovantes vinculados sairão da visualização da solicitação.':'';
+ if(!confirm('Excluir o item “'+r.title+'” da solicitação '+protocol(id)+'?'+warning)||!canRemove())return;
+ r.removedDuringQuote=true;
+ log(r,'Excluiu o item durante a cotação.');
+ save();
+ batchDetails(id);
+ if(!portalProfile){note('Item excluído da solicitação.');return;}
+ await flushCloudSave();
+ if(cloudBase?.requests.some(item=>item.id===r.id&&item.removedDuringQuote)){
+  note('Item excluído da solicitação.');
+ }else if(!cloudSavePending&&db.requests.some(item=>item.id===r.id&&!item.removedDuringQuote)){
+  if($('modal').open&&$('modalTitle').textContent.startsWith(protocol(id)+' · '))batchDetails(id);
+  note('O item foi mantido porque a solicitação mudou durante a gravação. Confira a lista e tente novamente.');
+ }
+}
 function batchDetails(id){
  const items=batches().find(group=>batchId(group[0])===id);
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Orçamentos por fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+batchQuoteSummary(r)+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button></td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p><div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Orçamentos por fornecedor</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+batchQuoteSummary(r)+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+quoteComparison(items)+quoteReviewPanel(items)+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
+ document.querySelectorAll('[data-edit-quote-item]').forEach(b=>b.onclick=()=>requestForm(items.find(r=>r.id===Number(b.dataset.editQuoteItem)),()=>batchDetails(id)));
+ document.querySelectorAll('[data-remove-quote-item]').forEach(b=>b.onclick=()=>removeQuoteItem(items.find(r=>r.id===Number(b.dataset.removeQuoteItem))));
  if($('backDemand'))$('backDemand').onclick=()=>demandDetails(items[0].demandId);
  wireOrders();
  wireInactive('request',id);
@@ -410,12 +448,13 @@ function render(){
  }
 }
 function submit(handler){$('form').onsubmit=e=>{e.preventDefault();handler(new FormData(e.target))}}
-function requestForm(r){
+function requestForm(r,back){
  if(r&&(!visible().includes(r)||!['quote','fix'].includes(r.status)))return;
- open(r?'Editar solicitação':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,r?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(r?.need)+'">')+'</div>'+field('Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred)+'</select>')+
- field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(r)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><button class="primary">Salvar alterações</button></form>');
+ open(r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,r?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(r?.need)+'">')+'</div>'+field('Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred)+'</select>')+
+ field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(r)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><div class="actions"><button class="primary">Salvar alterações</button>'+(r?'<button type="button" id="cancelItemEdit">Cancelar</button>':'')+'</div></form>');
+ if(r)$('cancelItemEdit').onclick=()=>back?back():details(r);
  wireBudgetFields(r);
- submit(f=>{const data=Object.fromEntries(f),current=r||{id:nextId(db.requests),owner:ownerKey(),status:'quote',quotes:[],log:[]};
+ submit(f=>{if(r&&!editable(r))return;const data=Object.fromEntries(f),current=r||{id:nextId(db.requests),owner:ownerKey(),status:'quote',quotes:[],log:[]};
  data.category=budgetLine(data.budgetId)?.category;
  data.budgetSnapshot=publishedBudget.find(line=>line.id===data.budgetId)??(data.budgetId===r?.budgetId?r?.budgetSnapshot:undefined);
  if(data.preferred&&validation(data.preferred,data.category)!=='Validado'){$('editBudgetError').textContent='Selecione um fornecedor homologado para a rubrica.';return}
@@ -426,7 +465,7 @@ function requestForm(r){
  current.quotes=[];current.picked=null;current.choice='';current.exception='';log(current,'Reabriu a cotação após alterar o pedido.');
  }
  if(!r)current.minimum=3;
- Object.assign(current,data);if(!r)db.requests.unshift(current);log(current,r?'Atualizou a solicitação.':'Registrou a solicitação.');tab='requests';save();details(current)});
+ Object.assign(current,data);if(!r)db.requests.unshift(current);log(current,r?'Atualizou a solicitação.':'Registrou a solicitação.');tab='requests';save();if(back)back();else details(current)});
 }
 function log(r,message){r.log.unshift(new Date().toLocaleString('pt-BR')+' · '+actor()+' · '+message)}
 const supplierFields=[
@@ -541,7 +580,7 @@ function vendorForm(back,existing,afterSave){
  });
 }
 function vendorOrders(v){
- const rows=db.requests.filter(r=>!r.inactive);
+ const rows=visible();
  return (db.orders||[]).filter(o=>o.vendorId===v.id&&rows.some(r=>r.orderId===o.id)&&(admin()||!o.inactive)).slice().sort((a,b)=>b.id-a.id);
 }
 function vendorDetails(v){
@@ -1100,7 +1139,7 @@ function renderCosts(){
  costRows();
 }
 function costRows(){
- const records=db.requests.filter(r=>!r.inactive).filter(r=>realizedQty(r)>0&&(!costCenter||r.center===costCenter)&&norm(r.title).includes(norm(costSearch)));
+ const records=visible().filter(r=>realizedQty(r)>0&&(!costCenter||r.center===costCenter)&&norm(r.title).includes(norm(costSearch)));
  const groups=Map.groupBy?Map.groupBy(records,groupKey):records.reduce((map,r)=>{const key=groupKey(r);if(!map.has(key))map.set(key,[]);map.get(key).push(r);return map},new Map());
  $('costResults').innerHTML=groups.size?[...groups.values()].map(rows=>{
  const first=rows[0];
@@ -1337,7 +1376,7 @@ function budgetUse(r){
 function budgetTotals(id,excluded=new Set()){
  const totals={reserved:0,committed:0,actual:0};
  for(const r of db.requests){
-  if(r.budgetId!==id||excluded.has(r.id))continue;
+  if(r.removedDuringQuote||r.budgetId!==id||excluded.has(r.id))continue;
   const use=budgetUse(r);
   for(const k of Object.keys(totals))totals[k]+=use[k];
  }
@@ -1546,7 +1585,7 @@ function wireInactive(kind,id){
 }
 function inactivationTargets(kind,id){
  if(kind==='draft')return db.drafts.filter(d=>d.id===id&&!d.inactive);
- const rows=db.requests.filter(r=>!r.inactive&&(kind==='order'?r.orderId===id:batchId(r)===id));
+ const rows=visible().filter(r=>(kind==='order'?r.orderId===id:batchId(r)===id));
  const orders=(db.orders||[]).filter(o=>!o.inactive&&(kind==='order'?o.id===id:o.batch===id));
  return [...rows,...orders];
 }
@@ -1577,7 +1616,7 @@ function inactivateForm(kind,id){
 }
 function archivedEntries(){
  const entries=new Map();
- for(const row of [...db.drafts,...db.requests,...(db.orders||[])]){
+ for(const row of [...db.drafts,...db.requests.filter(r=>!r.removedDuringQuote),...(db.orders||[])]){
   const event=row.inactive;
   if(!event)continue;
   const key=event.kind+':'+event.id;
