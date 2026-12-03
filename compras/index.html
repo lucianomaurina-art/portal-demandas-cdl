@@ -147,7 +147,7 @@ $('role').onchange=()=>{close();filter='';render();note('Perfil de teste alterad
 $('nav').onclick=e=>{if(e.target.dataset.tab){tab=e.target.dataset.tab;render()}};
 $('new').onclick=()=>batchForm();
 const batchId=r=>r.batch||r.id;
-const protocol=id=>'CP-'+String(id).padStart(4,'0');
+const protocol=id=>'SC-'+String(id).padStart(4,'0');
 const code=r=>protocol(batchId(r))+(r.line?'/'+String(r.line).padStart(2,'0'):'');
 const lanes=[['analysis','Solicitação'],['quote','Orçamento'],['review','Análise e aprovação'],['signature','Assinatura da ordem'],['fix','Ajustes solicitados'],['approved','Compra a realizar'],['ordered','Follow-up de entrega'],['done','Concluídas'],['denied','Reprovadas']];
 function batches(){
@@ -447,9 +447,13 @@ function batchForm(draft){
   db.requests.unshift(...records);tab='requests';filter='';save();batchDetails(id);
  });
 }
-function preferredOptions(category,selected){
-
- return '<option value="">A definir no orçamento</option>'+db.vendors.filter(v=>validation(v.id,category)==='Validado').map(v=>'<option value="'+v.id+'" '+(String(v.id)===String(selected)?'selected':'')+'>'+esc(v.name)+'</option>').join('');
+function preferredOptions(category,selected,forQuote=false){
+ const suppliers=activeVendors().map(supplier=>({supplier,status:validation(supplier.id,category)}))
+  .filter(({status})=>forQuote||status==='Validado')
+  .sort((a,b)=>a.supplier.name.localeCompare(b.supplier.name,'pt-BR'));
+ return '<option value="">'+(forQuote?'Selecione um fornecedor':'A definir no orçamento')+'</option>'+
+  suppliers.map(({supplier,status})=>'<option value="'+supplier.id+'" '+(String(supplier.id)===String(selected)?'selected':'')+'>'+
+   esc(supplier.name+(forQuote?' · '+status:''))+'</option>').join('');
 }
 function render(){
  $('archiveTab').hidden=!admin();
@@ -492,10 +496,11 @@ function requestForm(r,back,includeInBatch){
  if(r&&!canEditRequestItem(r))return;
  if(adding&&!newItemStage(currentItems()))return;
  const defaults=r??(adding?{center:currentItems()[0].center,need:currentItems()[0].need}:undefined);
- open(adding?'Incluir item · '+protocol(includeInBatch):r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,defaults?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(defaults?.need)+'">')+'</div>'+field('Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred)+'</select>')+
+ const forQuote=r?editable(r):adding&&newItemStage(currentItems())==='quote';
+ open(adding?'Incluir item · '+protocol(includeInBatch):r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,defaults?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(defaults?.need)+'">')+'</div>'+field(forQuote?'Fornecedor para cotação':'Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred,forQuote)+'</select>')+
  field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(defaults)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><div class="actions"><button class="primary">'+ (adding?'Incluir item':'Salvar alterações')+'</button>'+((r||adding)?'<button type="button" id="cancelItemEdit">Cancelar</button>':'')+'</div></form>');
  if(r||adding)$('cancelItemEdit').onclick=()=>back?back():details(r);
- wireBudgetFields(defaults);
+ wireBudgetFields(defaults,forQuote);
  submit(f=>{
  if(r&&!canEditRequestItem(r))return;
  const items=adding?currentItems():[],stage=adding?newItemStage(items):'quote';
@@ -506,7 +511,9 @@ function requestForm(r,back,includeInBatch){
  const current=r||{id:nextPurchaseId(),owner:ownerKey(),status:stage,quotes:[],log:[]};
  data.category=budgetLine(data.budgetId)?.category;
  data.budgetSnapshot=publishedBudget.find(line=>line.id===data.budgetId)??(data.budgetId===r?.budgetId?r?.budgetSnapshot:undefined);
- if(data.preferred&&validation(data.preferred,data.category)!=='Validado'){$('editBudgetError').textContent='Selecione um fornecedor homologado para a rubrica.';return}
+ if(data.preferred&&(!activeVendors().some(v=>String(v.id)===data.preferred)||(!forQuote&&validation(data.preferred,data.category)!=='Validado'))){
+  $('editBudgetError').textContent=forQuote?'Selecione um fornecedor ativo.':'Selecione um fornecedor homologado para a rubrica.';return;
+ }
  const issue=budgetCheck([{...data,id:r?.id}],item=>toCents(item.estimate),true);
  if(issue){$('editBudgetError').textContent=issue;return}
  if(r&&['category','title','qty','unit','need'].some(k=>String(r[k])!==String(data[k]))&&r.quotes.length){
@@ -962,7 +969,7 @@ function details(r){
  const attachmentLink=q=>quoteAttachmentLink(q)+(portalUploadAvailable()&&localAttachments.includes(q)
   ?' <button data-upload-local-quote="'+localAttachments.indexOf(q)+'">Enviar ao Drive</button>':'');
  const approval=r.approval?'<p class="alert ok">Aprovação registrada · '+esc(r.approval.vendor)+' · '+cash(r.approval.price)+' · '+esc(r.approval.reason)+(r.approval.caveat?' · Ressalva '+esc(r.approval.caveat):'')+'</p>':'';
- open(code(r)+' · '+r.title,registeredLine(r.registeredBy)+requesterLine(r.requester)+reasonLine(requestReason(batchId(r)))+'<p class="meta"><span class="tag">'+states[r.status]+'</span> · '+esc(r.center)+' · '+esc(r.category)+'</p><p>'+esc(r.qty)+' '+esc(r.unit)+' · Data necessária '+esc(r.need.split('-').reverse().join('/'))+'<br>'+esc(r.reason)+'</p><p class="muted">Fornecedor homologado indicado na abertura · '+esc(vendor(r.preferred)?.name||'A definir no orçamento')+'</p>'+approval+
+ open(code(r)+' · '+r.title,registeredLine(r.registeredBy)+requesterLine(r.requester)+reasonLine(requestReason(batchId(r)))+'<p class="meta"><span class="tag">'+states[r.status]+'</span> · '+esc(r.center)+' · '+esc(r.category)+'</p><p>'+esc(r.qty)+' '+esc(r.unit)+' · Data necessária '+esc(r.need.split('-').reverse().join('/'))+'<br>'+esc(r.reason)+'</p><p class="muted">Fornecedor de referência para cotação · '+esc(vendor(r.preferred)?.name||'A definir no orçamento')+'</p>'+approval+
  '<button id="backBatch">Voltar à solicitação</button>'+quoteValueSummary(r)+
  (analysis?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<div class="actions"><button class="primary" value="quote">Iniciar cotação</button></div></form>':'')+
  (edit?'<div class="actions"><button id="editRequest">Editar item</button></div>':'')+
@@ -1465,10 +1472,10 @@ function budgetFields(r){
  return '<div class="grid">'+field('Rubrica do orçamento aprovado (opcional)','<select name="budgetId">'+budgetOptions(r?.center,r?.need,r?.budgetId,r?.id)+'</select>')+
  field('Valor estimado da solicitação (R$)','<input name="estimate" type="number" min="0.01" step="0.01" value="'+esc(r?.estimate)+'">')+'</div>';
 }
-function wireBudgetFields(r){
+function wireBudgetFields(r,forQuote=false){
  const fields=$('form').elements;
  if(!fields.center||!fields.need)return;
- const updateSupplier=()=>fields.preferred.innerHTML=preferredOptions(budgetLine(fields.budgetId.value)?.category,fields.preferred.value);
+ const updateSupplier=()=>fields.preferred.innerHTML=preferredOptions(budgetLine(fields.budgetId.value)?.category,fields.preferred.value,forQuote);
  const update=()=>{
   fields.budgetId.innerHTML=budgetOptions(fields.center.value,fields.need.value,fields.budgetId.value,r?.id);
   updateSupplier();
