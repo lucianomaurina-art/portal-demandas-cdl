@@ -282,7 +282,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261203-fornecedores-sc';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261203-relatorio-orcamentos';
 }
 
 function closePurchasePrototype() {
