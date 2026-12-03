@@ -282,7 +282,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261202-incluir-itens';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261203-fornecedores-sc';
 }
 
 function closePurchasePrototype() {
@@ -546,7 +546,7 @@ let purchaseDraftDemand = null;
 let savedPurchaseDecision = 'pending';
 
 function purchaseProtocol(id) {
-  return 'CP-' + String(id).padStart(4, '0');
+  return 'SC-' + String(id).padStart(4, '0');
 }
 
 async function loadPurchaseLinks(demandId, request) {
