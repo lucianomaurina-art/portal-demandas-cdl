@@ -23,14 +23,15 @@ test('rotas e formulários preexistentes permanecem no portal', () => {
   assert.match(html, /<script src="config\.js/);
 });
 
-test('quatro cartões e navegação preservada', () => {
+test('cinco módulos e navegação preservada', () => {
   const home = landing();
   assert.match(home, /O que você deseja fazer\?/);
-  assert.equal((home.match(/class="entry-card /g) || []).length, 4);
+  assert.equal((home.match(/class="entry-card /g) || []).length, 5);
   assert.match(home, /href="#\/nova"/);
   assert.match(home, /href="#\/nova-ideia"/);
   assert.match(home, /Orçamento Base Zero/);
-  assert.match(home, /Compras e Contratações/);
+  assert.match(home, /Compras e Serviços/);
+  assert.match(home, /href="#\/kpis"/);
 });
 
 test('OBZ abre em nova aba com proteção de origem', () => {
@@ -65,7 +66,7 @@ test('estilo novo limita-se à tela inicial e tem responsividade', () => {
 
 test('rotas preservam o destino do login, o módulo atual e a saída de Compras', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  const views = Object.fromEntries(['inicio', 'nova', 'nova-ideia', 'login', 'compras', 'compras-triagem']
+  const views = Object.fromEntries(['inicio', 'nova', 'nova-ideia', 'login', 'compras', 'compras-triagem', 'kpis']
     .map(id => [id, {classList: new Set(['view'])}]));
   for (const {classList} of Object.values(views)) {
     classList.contains = classList.has;
@@ -81,6 +82,7 @@ test('rotas preservam o destino do login, o módulo atual e a saída de Compras'
   const context = {
     location: {hash: '#/compras-triagem'}, configured: true, session: null, postLoginRoute: null,
     document: {getElementById: id => views[id]},
+    $: selector => null,
     $$: selector => selector === '.view' ? Object.values(views) : links,
     openPurchasePrototype() { activeFrame = true; },
     closePurchasePrototype() { activeFrame = false; },

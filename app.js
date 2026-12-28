@@ -13,7 +13,7 @@ fillSelect($('[name=nucleus]'),NUCLEI);fillSelect($('[name=sector]'),SECTORS);fi
 fillSelect($('#filterStatus'),STATUSES,'Todos os status');fillSelect($('#filterNucleus'),NUCLEI,'Todos os núcleos');fillSelect($('#filterPriority'),PRIORITIES,'Todas as prioridades');
 fillSelect($('#filterSector'),SECTORS,'Todos os setores');
 fillSelect($('#editForm [name=nucleus]'),NUCLEI);fillSelect($('#editForm [name=sector]'),SECTORS);fillSelect($('#editForm [name=priority]'),PRIORITIES);fillSelect($('#editForm [name=status]'),STATUSES);
-const protectedViews = ['plano', 'ideias', 'dashboard', 'usuarios', 'compras', 'compras-triagem'];
+const protectedViews = ['plano', 'ideias', 'dashboard', 'usuarios', 'compras', 'compras-triagem', 'kpis'];
 const portalModules = {
   inicio: 'inicio',
   nova: 'demandas',
@@ -22,6 +22,7 @@ const portalModules = {
   'nova-ideia': 'ideias',
   ideias: 'ideias',
   compras: 'compras',
+  kpis: 'kpis',
   'compras-triagem': 'compras',
 };
 
@@ -29,6 +30,7 @@ function route() {
   const requested = location.hash.startsWith('#/') ? location.hash.slice(2) : '';
   const id = requested && document.getElementById(requested)?.classList.contains('view') ? requested : 'inicio';
   if (id !== 'compras') closePurchasePrototype();
+  if (id !== 'kpis' && $('#kpiModuleFrame')?.hasAttribute('src')) { $('#kpiModuleFrame').removeAttribute('src'); $('#kpiModuleFrame').hidden=true; }
   $$('.view').forEach(view => view.classList.add('hidden'));
   if (!configured) {
     $('#setup').classList.remove('hidden');
@@ -56,6 +58,7 @@ function route() {
       openEdit(demandId);
     }
   });
+  if (id === 'kpis') openKpiModule();
   if (id === 'compras') openPurchasePrototype();
   if (id === 'compras-triagem') loadPurchaseModule();
   if (id === 'ideias' && typeof loadIdeas === 'function') loadIdeas();
@@ -69,7 +72,7 @@ async function loadPublicAssignmentUsers(){const select=$('#demandForm [name=own
 function renderPublicAssignmentUsers(){const form=$('#demandForm'),sector=form.elements.sector.value,select=form.elements.owner_id,rows=publicAssignmentUsers.filter(x=>x.sector===sector);select.disabled=!sector||!rows.length;select.innerHTML=!sector?'<option value="">Selecione primeiro o setor de destino</option>':rows.length?'<option value="">Selecione o responsável</option>'+rows.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join(''):'<option value="">Nenhum usuário ativo cadastrado neste setor</option>'}
 $('#demandForm [name=sector]').addEventListener('change',renderPublicAssignmentUsers);
 $('#demandForm').onsubmit=async e=>{e.preventDefault();const btn=$('#sendButton'),msg=$('#formMessage'),f=Object.fromEntries(new FormData(e.currentTarget));if(!f.owner_id){msg.className='message error';msg.textContent='Selecione um responsável ativo do setor escolhido.';return}btn.disabled=true;msg.className='message';msg.textContent='Registrando...';const {data,error}=await db.rpc('submit_demand_with_assignee',{p_requester:f.requester,p_email:f.email||null,p_nucleus:f.nucleus,p_sector:f.sector,p_owner_id:f.owner_id,p_description:f.description,p_expected_result:f.expected_result,p_deadline:f.deadline,p_priority:f.priority,p_notes:f.notes||null});if(error){btn.disabled=false;msg.classList.add('error');msg.textContent='Não foi possível registrar. '+error.message;return}msg.textContent='Demanda registrada. Notificando o responsável...';const {error:notificationError}=await db.functions.invoke('notificar-nova-demanda',{body:{protocol:data}});let notificationReason='';if(notificationError?.context){try{const detail=await notificationError.context.json();notificationReason=detail?.error||''}catch(_e){}}btn.disabled=false;msg.classList.add('success');msg.textContent=notificationError?`Demanda registrada com sucesso. Protocolo ${data}. O e-mail não foi enviado${notificationReason?`: ${notificationReason}`:'.'}`:`Demanda registrada com sucesso. Protocolo ${data}. O responsável foi notificado por e-mail.`;if(notificationError)console.error('Falha ao notificar responsável:',notificationReason||notificationError);e.currentTarget.reset();$('[name=priority]').value='Média';renderPublicAssignmentUsers()};
-$('#loginForm').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.currentTarget)),msg=$('#loginMessage');msg.textContent='Entrando...';const {data,error}=await db.auth.signInWithPassword({email:f.email,password:f.password});if(error){msg.className='message error';msg.textContent='E-mail ou senha inválidos.';return}session=data.session;await loadProfile();setAuthUI();postLoginRoute=null;location.hash='#/inicio'};
+$('#loginForm').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.currentTarget)),msg=$('#loginMessage');msg.textContent='Entrando...';const {data,error}=await db.auth.signInWithPassword({email:f.email,password:f.password});if(error){msg.className='message error';msg.textContent='E-mail ou senha inválidos.';return}session=data.session;await loadProfile();setAuthUI();const target=postLoginRoute||'#/inicio';postLoginRoute=null;location.hash=target};
 async function loadProfile(){profile=null;if(!session)return;const {data,error}=await db.from('profiles').select('name,sector,role,active').eq('id',session.user.id).maybeSingle();if(!error&&data?.active!==false)profile=data;activeScope=profile?.role==='admin'?'all':profile?.sector?'sector':'all';if(profile?.role==='admin')clearDemandFilters();$('#planGreeting').textContent=profile?.role==='admin'?`Olá, ${profile.name||'administrador'}. Você está na visão Geral e pode acompanhar todas as demandas da CDL.`:profile?.name?`Olá, ${profile.name}. Acompanhe as demandas do seu setor e da CDL.`:'Acompanhe e atualize as solicitações em um único ambiente.';startNotifications()}
 async function loadWorkspace(){await loadProfile();await loadAssignmentUsers();await loadDemands()}
 async function loadAssignmentUsers(){const {data,error}=await db.rpc('list_active_assignment_users');if(error){assignmentUsers=[];toast('Não foi possível carregar os responsáveis cadastrados.');return}assignmentUsers=data||[]}
@@ -721,4 +724,16 @@ $('#notificationBell').onclick=e=>{e.stopPropagation();$('#notificationPanel').c
 $$('#scopeTabs button').forEach(b=>b.onclick=()=>{if(b.disabled)return;if(b.dataset.scope==='all')clearDemandFilters();activeScope=b.dataset.scope;renderTable()});
 $$('.view-switch button').forEach(b=>b.onclick=()=>{viewMode=b.dataset.mode;$$('.view-switch button').forEach(x=>x.classList.toggle('active',x===b));renderTable()});
 $('#refreshProfiles').onclick=loadProfiles;
-(async()=>{if(configured){await loadPublicAssignmentUsers();const {data}=await db.auth.getSession();session=data.session;if(session)await loadProfile();db.auth.onAuthStateChange(async(_e,s)=>{session=s;if(s)await loadProfile();else stopNotifications();setAuthUI()})}setAuthUI();route()})();
+(async()=>{if(configured){await loadPublicAssignmentUsers();const {data}=await db.auth.getSession();session=data.session;if(session)await loadProfile();db.auth.onAuthStateChange(async(_e,s)=>{session=s;if(s)await loadProfile();else { stopNotifications(); const frame=$('#kpiModuleFrame'); frame?.removeAttribute('src'); if(frame)frame.hidden=true; }setAuthUI()})}setAuthUI();route()})();
+
+function openKpiModule() {
+  const frame = $('#kpiModuleFrame'), status = $('#kpiModuleStatus');
+  if (!session || !profile?.active) {
+    status.textContent='Entre com um usuário ativo do portal para consultar os indicadores.';
+    frame.hidden=true;
+    return;
+  }
+  status.textContent='';
+  frame.hidden=false;
+  if (!frame.hasAttribute('src')) frame.src='kpis/?v=20261228';
+}

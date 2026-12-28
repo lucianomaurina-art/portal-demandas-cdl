@@ -23,6 +23,7 @@
       <a href="#/nova" data-module="demandas">Demandas</a>
       <a href="#/nova-ideia" data-module="ideias">Ideias e Inovação</a>
       <a href="#/compras" data-module="compras">Compras e Serviços</a>
+      <a href="#/kpis" data-module="kpis">KPIs da CDL</a>
       <a href="https://lucianomaurina-art.github.io/cdl-obz-2027-homologacao/" target="_blank" rel="noopener noreferrer" aria-label="OBZ 2027 (nova aba)">OBZ 2027 ↗</a>
     </nav>
     <section id="setup" class="view hidden"><div class="card narrow"><h1>Ativação pendente</h1><p>O sistema está pronto, mas ainda precisa receber o endereço e a chave pública do banco.</p></div></section>
@@ -70,10 +71,23 @@
             <strong>Abrir Compras e Serviços</strong>
           </div>
         </a>
+        <a class="entry-card budget-entry portal-module" href="#/kpis">
+          <span class="entry-icon" aria-hidden="true">▥</span>
+          <div class="portal-module-body">
+            <div class="portal-module-meta"><small>Metas e resultados</small><span class="portal-status portal-status-active">Disponível</span></div>
+            <h2>KPIs da CDL</h2>
+            <p>Acompanhe os indicadores, os resultados-chave e as metas por serviço.</p>
+            <strong>Abrir KPIs da CDL</strong>
+          </div>
+        </a>
       </div>
       <p class="portal-module-note">O OBZ 2027 abre em outra aba e ainda pode solicitar um login próprio. A área de compras exige acesso interno.</p>
     </section>
 
+    <section id="kpis" class="view hidden admin-view">
+      <p id="kpiModuleStatus" role="status"></p>
+      <iframe id="kpiModuleFrame" title="KPIs da CDL" hidden style="width:100%;height:90vh;border:0;border-radius:12px"></iframe>
+    </section>
     <section id="compras" class="view hidden">
       <div class="portal-purchase-links">
         <span>As solicitações deste quadro ficam neste navegador. As cotações enviadas pelo portal ficam no Drive.</span>
@@ -279,7 +293,7 @@
     <div class="modal-actions"><button id="submitPurchasePilot" type="button" class="primary hidden" disabled>Enviar para triagem</button><button id="purchaseSourceDemand" class="secondary" hidden>Abrir demanda de origem</button><button id="closePurchaseRecord" class="secondary">Fechar</button></div>
   </dialog>
   <script src="config.js"></script>
-  <script src="app.js?v=portal-relatorio-orcamentos-20261203"></script>
+  <script src="app.js?v=kpis-20261228"></script>
   <script src="ideas.js?v=projeto-ideia-20260908-1"></script>
 </body>
 </html>

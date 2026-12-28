@@ -1,0 +1,71 @@
+'use strict';
+window.KpiStore = (() => {
+  const config = window.CDL_CONFIG;
+  const client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+  let profile, user, versions = new Map(), owners = new Map(), saving = false;
+  const manager = () => ['admin','manager'].includes(profile?.role);
+  const canEdit = id => manager() || owners.get(id) === user?.id;
+  async function check(result) {
+    if (result.error) throw new Error(result.error.message);
+    return result.data;
+  }
+  async function boot() {
+    const {data,error} = await client.auth.getSession();
+    if (error || !data.session) throw new Error('Entre no Portal da CDL para acessar os KPIs.');
+    user = data.session.user;
+    profile = await check(await client.from('profiles').select('id,name,role,active,sector').eq('id',user.id).single());
+    if (!profile.active) throw new Error('Seu cadastro está inativo. Solicite a revisão à gestão.');
+    const [catalog,rows,centralKrs,centralPortfolio] = await Promise.all([
+      client.from('kpi_catalog').select('payload').eq('id','2027').single().then(check),
+      client.from('kpi_records').select('id,payload,version,owner_id').order('id').then(check),
+      client.from('obz_strategy_krs').select('code,indicator,target_2027').eq('fiscal_year',2027),
+      client.from('obz_portfolio_targets').select('target_key,service_code,metric,target_2027').eq('fiscal_year',2027),
+    ]);
+    versions = new Map(rows.map(r=>[r.id,r.version]));
+    owners = new Map(rows.map(r=>[r.id,r.owner_id]));
+    client.auth.onAuthStateChange((event,session) => {
+      if (event === 'SIGNED_OUT' || session && session.user.id !== user.id) {
+        document.body.replaceChildren(Object.assign(document.createElement('p'),{textContent:'Sessão encerrada. Entre novamente no Portal da CDL.'}));
+      }
+    });
+    return {catalog:catalog.payload,records:rows.map(r=>r.payload),central:{krs:centralKrs.data||[],portfolio:centralPortfolio.data||[],unavailable:!!(centralKrs.error||centralPortfolio.error)}};
+  }
+  async function save(row) {
+    if (saving) throw new Error('Aguarde a gravação em andamento.');
+    const known = versions.has(row.id);
+    if (known ? !canEdit(row.id) : !manager()) throw new Error('Seu perfil permite consultar este indicador. A edição exige um gestor ou responsável atribuído.');
+    saving = true;
+    try {
+      const ownerId = manager() ? row.assignedUserId || null : owners.get(row.id);
+      const query = known
+        ? client.from('kpi_records').update({payload:row,owner_id:ownerId}).eq('id',row.id).eq('version',versions.get(row.id))
+        : client.from('kpi_records').insert({id:row.id,payload:row,owner_id:ownerId});
+      const result = await query.select('id,version,owner_id').maybeSingle();
+      if (result.error) throw new Error('Não foi possível gravar. '+result.error.message);
+      if (!result.data) throw new Error('Este indicador mudou em outro acesso. Copie suas alterações e use Atualizar dados para revisar a versão atual.');
+      versions.set(row.id,result.data.version); owners.set(row.id,result.data.owner_id);
+      return true;
+    } finally { saving = false; }
+  }
+  async function related() {
+    const jobs = [
+      ['demand',client.from('demands').select('id,protocol,description,status').eq('active',true).order('created_at',{ascending:false}).limit(500)],
+      ['idea',client.from('ideas').select('id,code,title,stage').eq('active',true).order('created_at',{ascending:false}).limit(500)],
+      ['purchase',client.from('purchase_requests').select('id,title,status').order('created_at',{ascending:false}).limit(500)],
+      ['obz',client.from('obz_centers').select('id,code,name,status').eq('fiscal_year',2027).order('name')],
+    ];
+    const out = await Promise.all(jobs.map(async ([kind,query]) => {
+      const result = await query;
+      return {kind,error:result.error?.message,items:(result.data||[]).map(r=>({id:String(r.id),kind,label:(r.protocol||r.code||r.id)+' · '+(r.title||r.description||r.name),status:r.status||r.stage}))};
+    }));
+    return out;
+  }
+  async function users() {
+    const result = await client.rpc('list_active_assignment_users');
+    return result.error ? [] : result.data || [];
+  }
+  async function audit(id) {
+    return check(await client.from('kpi_audit').select('version,created_at,actor_id').eq('indicator_id',id).order('created_at',{ascending:false}).limit(30));
+  }
+  return {boot,save,related,audit,users,canEdit,manager,profile:()=>profile};
+})();
