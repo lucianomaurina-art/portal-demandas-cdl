@@ -147,6 +147,7 @@ function series(k){
  const y=state.year, raw=pairs(k,y), legacy=reportOnly(k,y)
  const m=matrixById[k.id]
  const is2027=Number(y)===2027
+ if(is2027&&k.targetIndicator2027){const canonical=records.find(r=>r.id===k.targetIndicator2027);return '<p class="notice">As metas e os lançamentos de 2027 são acompanhados na série compartilhada deste indicador.</p><button class="btn primary" data-open="'+h(canonical.id)+'" data-year="2027">Abrir metas de 2027</button>'}
  if(is2027&&penetrationSources[k.id])return calculatedSeries(k)
  const official=is2027&&(m||k.id.startsWith('OBZ-'))
  const annual=is2027&&m?matrixNumber(m.target):aggregate(k,raw.map(p=>p[0]).filter(n=>n!=null))
@@ -160,7 +161,7 @@ function series(k){
  '<div class="cards">'+[[h(goalLabel||'—'),'Meta do ano'],[measure(k,actual),result?.partial!=null?'Realizado parcial':'Realizado lançado'],[percent(achievement),'Realizado ÷ meta anual'],[percent(periodRatio),'Atingimento dos meses lançados']].map(([n,l])=>'<div class="card">'+l+'<b>'+n+'</b></div>').join('')+'</div>'+
  (legacy&&!k.years[y]?'<div class="notice">O relatório contém os percentuais históricos. Os valores originais de meta e realizado devem ser recuperados para completar a migração.</div>':'')+
  (matrixById[k.id]&&Number(y)===2027?matrixSeriesNotice(matrixById[k.id]):'')+
- (is2027&&k.goalPlan2027==='reference'?goalPlanNotice(k):'')+
+ (is2027&&k.monthlyTarget2027?'<p class="notice">'+h(k.monthlyTarget2027.basis)+'</p>':is2027&&k.goalPlan2027==='reference'?goalPlanNotice(k):'')+
  '<form id="series"><div class="scroll"><table class="series"><thead><tr><th>Competência</th><th>Meta</th><th>Realizado</th><th>Realizado ÷ meta</th>'+(legacy?'<th>Histórico Scopi</th>':'')+'<th>Situação</th></tr></thead><tbody>'+raw.map((p,i)=>{
  const block=locked(k,y,i), r=ratio(p), s=status(k,r,true,p)
  const inputs=p.map((n,j)=>'<td><input inputmode="decimal" name="value-'+i+'-'+j+'" aria-label="'+(j?'Realizado':'Meta')+' de '+allMonths[i]+'" value="'+(n==null?'':String(n).replace('.',','))+'" '+(block?'disabled':'')+'></td>').join('')
@@ -324,7 +325,7 @@ function objectives(){
  return '<article class="rk"><details><summary><span class="rk-code">'+h(r.id)+'</span><strong>'+h(r.indicator)+'</strong> <span class="muted">· '+h(r.priority||'')+'</span></summary>'+
  '<div class="rk-extra"><p>'+h(r.result)+'</p><dl>'+[['Responsável',r.owner],['Prazo',r.deadline],['Leitura da previsão',r.outlook],['Diferença ou esforço informado no OBZ',r.gap],['Fonte e critério de cálculo',r.method],['Qualidade da evidência',r.evidence],['Observações',r.notes],['Ações para execução e validação',r.actions]].filter(([,v])=>v).map(([label,value])=>'<dt>'+label+'</dt><dd>'+h(value)+'</dd>').join('')+'</dl></div></details>'+
  '<div class="rk-stats">'+stats.map(([label,value])=>'<div><b>'+label+'</b>'+h(value||'A apurar')+'</div>').join('')+'</div>'+
- rkOutcome(r.id)+'<p class="muted">KPIs vinculados: '+(links(linked)||'Sem vínculo confirmado')+'</p>'+
+ (r.id==='OE4-RK3'?'<p class="notice">A apuração utiliza as metas vigentes por serviço da Matriz do Portfólio. Confira o alinhamento com a meta textual do OBZ acima.</p>':'')+rkOutcome(r.id)+'<p class="muted">KPIs vinculados: '+(links(linked)||'Sem vínculo confirmado')+'</p>'+
  (possible.length?'<p class="muted">KPIs de apoio para revisar: '+links(possible)+'. Vincule na configuração do indicador.</p>':'')+'</article>'
  }).join('')+'</section>').join('')+
  '<div class="muted rk-caption">Previsões reproduzem o cenário do OBZ. Consulte os valores realizados nas séries dos KPIs. <a href="'+obzUrl+'" target="_blank" rel="noopener">Abrir a aba 03_Objetivos_2027</a></div>'
@@ -486,6 +487,7 @@ function matrixBasis(m){
  return 'Contar participantes registrados na edição do Fórum conforme o critério de presença da fonte.'
 }
 function indicatorSpec(k){
+ if(k.targetIndicator2027){const canonical=records.find(r=>r.id===k.targetIndicator2027);if(canonical)return {...indicatorSpec(canonical),description:historySpecs[k.id]?.[0],basis:historySpecs[k.id]?.[1]};}
  const m=matrixById[k.id], r=obz.find(r=>k.id==='OBZ-'+r.id)
  if(m)return {goal:m.target,origin:'Matriz do Portfólio · linha '+m.row,description:m.metric+' no serviço '+m.name+'.',basis:matrixBasis(m),reference:m.period,source:m.source}
  if(r)return {goal:r.target,origin:'OBZ · '+r.id,description:r.result,basis:strategicBasis[r.id],reference:r.method}
@@ -515,8 +517,9 @@ function indicatorProfile(k){
 function calculatedSeries(k){
  const m=matrixById[k.id]
  const link=(id,label)=>'<button class="lnk btn" data-open="'+id+'" data-year="2027">'+label+'</button>'
+ const rows=monthlyPairs(k,2027);
  return '<div class="cards"><div class="card">Meta oficial 2027<b>'+h(m.target)+'</b></div><div class="card">Realizado 2027<b>'+matrixActual(m)+'</b></div></div>'+
- '<div class="toolbar">'+link(penetrationSources[m.id],'Abrir associados usuários')+link('MAT-2','Abrir carteira ativa da CDL')+'</div>'
+ '<div class="toolbar">'+link(penetrationSources[m.id],'Abrir associados usuários')+link('MAT-2','Abrir carteira ativa da CDL')+'</div><p class="notice">'+h(k.monthlyTarget2027?.basis||'Metas calculadas pela relação de usuários e carteira ativa.')+'</p><div class="scroll"><table><thead><tr><th>Competência</th><th>Meta (%)</th><th>Realizado (%)</th></tr></thead><tbody>'+rows.map((p,i)=>'<tr><td>'+allMonths[i]+'</td><td>'+percent(p[0])+'</td><td>'+percent(p[1])+'</td></tr>').join('')+'</tbody></table></div>'
 }
 
 const strategicSchedule=boot.catalog.schedule;
@@ -541,7 +544,7 @@ function monthlyPairs(k,year){
  return months.map((_,i)=>{
  const n=numerator?pairs(numerator,year)[i][1]:null
  const d=denominator?pairs(denominator,year)[i][1]:null
- return [i===11?matrixNumber(matrixById[k.id].target):null,n!=null&&d>0?100*n/d:null]
+ return [pairs(k,year)[i][0],n!=null&&d>0?100*n/d:null]
  })
 }
 const monthly={month:'0',scope:'all',filter:'',focus:null}
@@ -584,7 +587,7 @@ function monthlyDashboard(){
  (selected?'<div class="content"><label>Indicador do gráfico <select class="bi-select" data-bi="focus">'+opts(shown.map(e=>[e.k.id,e.k.name]),selected.k.id)+'</select></label>'+monthPlot(selected.k,year)+'</div>':'<div class="empty">Nenhum indicador nesse recorte.</div>')+'</section>'+
  '<section class="panel bi-summary"><div class="panelhead"><h2>Situação em '+months[index]+'</h2></div><div class="content">'+Object.entries(statusNames).map(([tone,label])=>'<button class="bi-bar" data-tone="'+tone+'" aria-pressed="'+(monthly.filter===tone)+'"><span>'+label+'</span><b>'+counts[tone]+'</b><span class="bi-track"><span class="bi-fill '+tone+'" style="width:'+100*counts[tone]/Math.max(entries.length,1)+'%"></span></span></button>').join('')+'</div></section></div>'+
  '<section class="panel"><div class="panelhead"><h2>Detalhe da competência</h2><span class="muted">'+shown.length+' indicadores</span></div><div class="scroll"><table class="portfolio-table"><thead><tr><th>Indicador</th><th>Meta do mês</th><th>Realizado no mês</th><th>Realizado ÷ meta</th><th>Meta 2027</th><th>Situação</th></tr></thead><tbody>'+
- shown.map(({k,pair,tone,result})=>'<tr><td>'+point(k,k.name)+'<div class="muted">'+h(k.division)+'</div></td><td>'+h(measure(k,pair[0]))+'</td><td>'+h(measure(k,pair[1]))+'</td><td>'+percent(result)+'</td><td>'+h(indicatorSpec(k).goal||'—')+'</td><td><span class="chip '+(tone==='noGoal'||tone==='pending'?'neutral':tone)+'">'+statusNames[tone]+'</span></td></tr>').join('')+
+ shown.map(({k,pair,tone,result})=>'<tr><td>'+point(k,k.name)+'<div class="muted">'+h(k.division)+(k.monthlyTarget2027?.kind==='cumulative'?' · Acumulado desde janeiro':k.monthlyTarget2027?.kind==='stock'?' · Carteira no fechamento':'')+'</div></td><td>'+h(measure(k,pair[0]))+'</td><td>'+h(measure(k,pair[1]))+'</td><td>'+percent(result)+'</td><td>'+h(indicatorSpec(k).goal||'—')+'</td><td><span class="chip '+(tone==='noGoal'||tone==='pending'?'neutral':tone)+'">'+statusNames[tone]+'</span></td></tr>').join('')+
  '</tbody></table></div><div class="foot">Os filtros atualizam os cartões, o gráfico e a lista. Clique no nome para abrir a ficha e lançar valores.</div></section>'
 }
 
