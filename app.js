@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261203-relatorio-orcamentos';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261228-assistente';
 }
 
 function closePurchasePrototype() {

@@ -1,0 +1,61 @@
+import {MODULES,HELP,cleanDraft} from './core.mjs';
+const adapter=window.CDLAssistantAdapter;
+if(adapter) mount();
+function mount(){
+ const host=document.createElement('div');host.id='cdl-assistant';document.body.append(host);const root=host.attachShadow({mode:'open'});
+ root.innerHTML=`<style>
+ :host{font-family:Inter,system-ui,Arial,sans-serif;color:#183653;font-size:14px}*{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;border:1px solid #cbd9e8;border-radius:9px;padding:10px 13px;background:#fff;color:#174e79}button:disabled{opacity:.55;cursor:wait}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #ffba48;outline-offset:2px}.launch{position:fixed;right:22px;bottom:22px;z-index:1900;background:#123e69;color:#fff;border:1px solid #366b97;border-radius:30px;padding:14px 19px;box-shadow:0 6px 26px #123e6940;font-weight:750}dialog{position:fixed;inset:12px 12px 12px auto;margin:0;width:min(500px,calc(100vw - 24px));height:calc(100dvh - 24px);max-height:none;max-width:none;border:1px solid #d6e2ee;border-radius:16px;box-shadow:0 15px 65px #0c284a44;padding:0;background:#f6f9fc;color:#183653}dialog::backdrop{background:#0c284a38}.head{display:flex;align-items:center;justify-content:space-between;background:#123e69;color:#fff;padding:18px}.head strong{font-size:19px}.head small{display:block;color:#c5daeb;margin-top:4px}.head button{background:transparent;color:#fff;border-color:#7297b5}.body{padding:18px;overflow:auto;height:calc(100% - 85px)}label{display:block;font-size:12px;font-weight:700;margin:12px 0 6px}input,select,textarea{display:block;width:100%;border:1px solid #cbd9e8;padding:10px;border-radius:8px;background:#fff;color:#183653;margin-top:6px}textarea{min-height:100px;resize:vertical}.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}.primary{background:#195c91;color:#fff;border-color:#195c91}.hint{font-size:12px;color:#586f84;line-height:1.5}.status{font-size:13px;white-space:pre-wrap;color:#685124}.card{margin-top:15px;padding:15px;border:1px solid #dce6ef;border-radius:12px;background:white}.answer{white-space:pre-wrap;line-height:1.6}.sources a{color:#145b94}.sources details{border-top:1px solid #e2e9f0;padding:10px 0}.sources pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 system-ui}.draft dl{margin:0}.draft dt{font-weight:700;margin-top:12px}.draft dd{margin:4px 0;white-space:pre-wrap}.actions{display:flex;gap:8px;margin-top:15px}.date{font-size:11px;color:#677f94}.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.chips button{font-size:12px;padding:6px 9px}h3{font-size:14px;margin:0 0 10px}[hidden]{display:none!important}@media(max-width:600px){.launch{right:12px;bottom:12px}dialog{inset:6px 6px 6px auto;width:calc(100vw - 12px);height:calc(100dvh - 12px)}}
+ </style><button class="launch" aria-haspopup="dialog">✦ Assistente CDL</button><dialog aria-labelledby="title"><div class="head"><div><strong id="title">Assistente CDL</strong><small>Orientação · Criação · Análise</small></div><button id="close" aria-label="Fechar assistente">✕</button></div><div class="body">
+ <p class="hint">Consulte registros autorizados ou prepare propostas para revisar no formulário. As aprovações seguem o fluxo do portal.</p>
+ <div class="row"><label>Módulo<select id="module">${Object.entries(MODULES).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label><label>O que deseja fazer?<select id="mode"><option value="ajuda">Como usar</option><option value="consultar">Consultar e analisar</option><option value="criar">Criar ou preparar</option></select></label></div>
+ <div class="row" id="period"><label>Exercício / ano do KPI<input id="year" type="number" min="2020" max="2100" value="2027"></label><label>Mês (OBZ e KPI)<select id="month"><option value="">Anual / mês atual do KPI</option>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label></div>
+ <div id="target"></div><div class="chips"><button data-example="Como usar este módulo?">Como começar</button><button data-example="Resuma a situação atual e aponte o que merece atenção.">Resumo da situação</button><button data-example="Quais dados estão faltando para uma análise confiável?">Dados faltantes</button></div>
+ <form id="ask"><label>Seu pedido<textarea id="question" maxlength="2000" required placeholder="Ex.: quais demandas estão atrasadas e como posso priorizá-las?"></textarea></label><button class="primary" id="send">Consultar assistente</button></form><p class="status" role="status" aria-live="polite" id="status"></p><section id="result" hidden></section>
+ </div></dialog>`;
+ const $=id=>root.getElementById(id),dialog=root.querySelector('dialog');let busy=false,epoch=0,last=null,actorId=null;
+ const clear=()=>{epoch++;last=null;$('result').replaceChildren();$('result').hidden=true;$('status').textContent='';};
+ const labels={description:'Descrição',expected_result:'Resultado esperado',deadline:'Prazo',priority:'Prioridade',nucleus:'Núcleo',sector:'Setor',notes:'Observações',title:'Título',problem:'Problema ou oportunidade',beneficiaries:'Público beneficiado',expected_benefit:'Benefício esperado',origin:'Origem',theme:'Tema',similar_initiative:'Iniciativa semelhante',partners:'Parceiros',requester:'Solicitante',purpose:'Motivo da necessidade',justification:'Justificativa',alternative:'Alternativa',item_description:'Primeiro item ou serviço',quantity:'Quantidade',unit:'Unidade',need:'Data necessária',center:'Centro de custo',estimate:'Valor total estimado (R$)'};
+ const node=(tag,value,cls)=>{const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;return el};
+ function context(){const c=adapter.context?.()||{};return{module:$('module').value,mode:$('mode').value,question:$('question').value,year:Number($('year').value),month:$('month').value===''?null:Number($('month').value),centerId:c.centerId||null,lineId:$('line')?.value||c.lineId||null};}
+ function changed(){clear();const mod=$('module').value,mode=$('mode').value;$('period').hidden=mode==='ajuda'||!['todos','obz','kpis'].includes(mod);$('send').textContent=mode==='criar'?'Preparar proposta':mode==='ajuda'?'Ver orientação':'Consultar e analisar';$('target').replaceChildren();if(mod==='obz'&&mode==='criar'){
+  const options=adapter.context?.().lines||[];const label=node('label','Rubrica para preparar análise');const sel=node('select');sel.id='line';sel.append(new Option('Selecione uma rubrica',''));for(const x of options)sel.append(new Option(x.description,x.id));sel.value=adapter.context?.().lineId||'';sel.onchange=clear;label.append(sel);$('target').append(label,node('p',options.length?'A proposta altera somente justificativa e alternativa. Revise valores no editor.':'Abra o orçamento base zero e selecione um pacote para preparar a análise de uma rubrica.','hint'));
+ }}
+ root.querySelector('.launch').onclick=async()=>{if(!dialog.open)dialog.showModal();const c=adapter.context?.();$('module').value=c?.module||'todos';changed();const a=await adapter.auth();if(!a?.userId)$('status').textContent='Entre com seu acesso interno para consultar dados ou preparar propostas. A orientação de uso está disponível.';$('question').focus();};
+ $('close').onclick=()=>dialog.close();dialog.addEventListener('close',()=>root.querySelector('.launch').focus());
+ for(const id of ['module','mode','year','month'])$(id).onchange=changed;
+ root.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{$('question').value=b.dataset.example;if(b.dataset.example.startsWith('Resuma')){$('mode').value='consultar';changed()}$('question').focus()});
+ $('ask').onsubmit=async e=>{e.preventDefault();if(busy)return;const q=context();clear();const token=epoch;busy=true;$('send').disabled=true;
+ try{
+  const auth=await adapter.auth();
+  if(q.mode==='ajuda'){
+   let available=false;if(auth?.userId){const status=await adapter.db().functions.invoke('portal-assistant',{body:{operation:'status'}});available=Boolean(status.data?.available)}
+   if(!available)return show({answer:HELP[q.module],sources:[],scope:{timestamp:new Date().toISOString()},missing:[],draft:null},q);
+  }
+  if(!auth?.userId)throw new Error('Entre com um usuário interno ativo para usar esta função.');actorId=auth.userId;
+  $('status').textContent=q.mode==='criar'?'Preparando proposta para sua revisão…':'Consultando os registros autorizados…';
+  const {data,error}=await adapter.db().functions.invoke('portal-assistant',{body:q});
+  if(error){let message='Não foi possível consultar o assistente.';try{message=(await error.context.json()).error||message}catch{}throw new Error(message)}
+  if(epoch!==token||(await adapter.auth())?.userId!==actorId)return;
+  if(data.error)throw new Error(data.error);show(data,q);
+ }catch(error){if(epoch===token)$('status').textContent=error.message}
+ finally{busy=false;$('send').disabled=false}
+ };
+ function show(data,q){
+  last={data,q,actorId};$('status').textContent=data.available===false?'IA ainda não configurada. Orientações e resumos diretos continuam disponíveis.':'';
+  const result=$('result');result.hidden=false;result.replaceChildren();const box=node('div',null,'card');box.append(node('h3',q.mode==='criar'?'Proposta para revisão':'Resposta'),node('div',data.answer,'answer'));result.append(box);
+  if(data.scope?.timestamp)box.append(node('p','Consulta em '+new Date(data.scope.timestamp).toLocaleString('pt-BR')+'. Dados conforme suas permissões.','date'));
+  if(data.scope?.permission)box.append(node('p',data.scope.permission,'hint'));
+  if(data.missing?.length){const missing=node('div',null,'card');missing.append(node('h3','Pontos a esclarecer'));for(const x of data.missing)missing.append(node('p',x,'hint'));result.append(missing)}
+  for(const w of data.scope?.warnings||[])result.append(node('p',w,'status'));
+  if(data.sources?.length){const sourceBox=node('div',null,'card sources');sourceBox.append(node('h3','Fontes e dados consultados'));for(const s of data.sources){const d=node('details'),su=node('summary',s.title);d.append(su);const a=node('a','Abrir módulo');try{const u=new URL(s.url);if(u.origin==='https://lucianomaurina-art.github.io'){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';d.append(a)}}catch{}d.append(node('pre',JSON.stringify(s.data||Object.fromEntries(Object.entries(s).filter(([key])=>!['id','module','title','url'].includes(key))),null,2)));sourceBox.append(d)}result.append(sourceBox)}
+  if(data.draft&&Object.keys(data.draft).length){const draft=cleanDraft(q.module,Object.entries(data.draft).map(([name,value])=>({name,value})));const b=node('div',null,'card draft');b.append(node('h3','Campos propostos'));const dl=node('dl');for(const [k,v]of Object.entries(draft))dl.append(node('dt',labels[k]||k),node('dd',v));b.append(dl,node('p','Revise os campos. O próximo passo abre o formulário; a gravação acontece somente ao enviar ou salvar nele.','hint'));const actions=node('div',null,'actions'),apply=node('button','Revisar no formulário','primary'),discard=node('button','Descartar');actions.append(apply,discard);b.append(actions);result.append(b);
+   discard.onclick=clear;apply.onclick=async()=>{apply.disabled=true;try{const current=await adapter.auth();if(!current?.userId||current.userId!==actorId)throw new Error('A sessão mudou. Gere a proposta novamente.');if(q.module==='obz'){const c=adapter.context?.();if(c?.centerId!==q.centerId)throw new Error('O pacote mudou. Gere a proposta novamente.');}
+    await adapter.applyDraft(q.module,draft,{...q,runId:data.runId});
+    if(data.runId){const audit=await adapter.db().from('portal_assistant_runs').update({opened_in_form_at:new Date().toISOString()}).eq('id',data.runId);if(audit.error)throw new Error('O formulário foi preenchido, mas não foi possível registrar sua abertura.');}
+    dialog.close();
+   }catch(error){$('status').textContent=error.message}finally{apply.disabled=false}};
+  }
+ }
+ adapter.db()?.auth.onAuthStateChange((event)=>{if(['SIGNED_OUT','USER_DELETED'].includes(event)){clear();$('question').value='';dialog.close();actorId=null}});
+ changed();
+}

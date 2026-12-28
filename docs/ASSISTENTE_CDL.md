@@ -1,0 +1,35 @@
+# Assistente CDL
+
+O botão Assistente CDL está no portal e no OBZ. O widget é compartilhado pelo endereço do portal; cada página fornece um adaptador para sua sessão e seus formulários.
+
+## Funções
+
+- Como usar: orientação local sem custo de API. Com sessão e chave disponíveis, respostas contextualizadas pelo manual do portal.
+- Consultar e analisar: consulta ao Supabase sob o JWT do próprio usuário, fontes verificadas e resumos calculados no servidor. Sem chave, apresenta os resumos diretos.
+- Criar ou preparar: proposta de demanda, ideia ou compra para revisão no formulário existente. No OBZ, prepara justificativa e alternativa de uma rubrica selecionada. Não aprova, não grava registros operacionais e não altera metas ou valores automaticamente.
+
+A gravação ocorre no envio/salvamento do formulário normal. Os registros de uso em portal_assistant_runs guardam usuário, pergunta, proposta, fontes, modelo, tokens e abertura no formulário. O horário de abertura não equivale a comprovação de salvamento. Os módulos mantêm seus fluxos e históricos de gravação.
+
+## Dados e limites
+
+- O quadro de compras consultado é purchase_portal_states, utilizado pelo módulo principal. A triagem antiga é um fluxo distinto.
+- Demandas, ideias e compras representam a situação atual. Exercício e mês se aplicam a OBZ e KPIs; os demais recortes podem exigir dados adicionais.
+- OBZ apresenta soma bruta dos pacotes autorizados, que pode incluir repasses internos. Não é saldo disponível, pagamento realizado ou consolidado ajustado.
+- KPIs usam o mesmo cálculo de desvios da funcionalidade de recomendações. Sem mês selecionado, usam o mês corrente no ano escolhido.
+- A leitura tabular limita-se a 5.000 registros por tabela, com indicação de amostra incompleta. O provedor recebe no máximo 24 registros detalhados, escolhidos pela relevância textual, além dos resumos. Consultas exaustivas e relações causais não devem ser presumidas a partir dessa janela.
+- Consultas ao provedor: 30 por usuário/dia no assistente geral. Resumos sem chave: 100 por usuário/dia. O limite do analisador específico de KPIs é separado. Esses limites são de requisições, não um teto financeiro global.
+- Dados de fornecedores e contatos não são incluídos na seleção do assistente. Textos de registros e a pergunta podem conter informações inseridas pelos usuários.
+
+## Configuração
+
+A função portal-assistant usa OPENAI_API_KEY dos Secrets do Supabase. PORTAL_AI_MODEL substitui o modelo geral; na ausência dele usa KPI_AI_MODEL e depois gpt-4.1-mini. A chamada ao provedor usa store:false. A chave não vai ao navegador.
+
+A Edge Function valida JWT e perfil ativo internamente; verify_jwt fica false para compatibilidade com as chaves publicáveis usadas no projeto. Nenhuma consulta operacional usa service_role.
+
+## Verificação
+
+- node --test tests/*.test.mjs
+- npx deno test --allow-read --allow-write --allow-env tests/assistant-edge.test.ts
+- Conferir o widget no portal e no OBZ, incluindo descarte, revisão no formulário e encerramento de sessão.
+
+Os testes da Edge Function usam um banco e um provedor simulados e não consomem créditos nem criam registros operacionais. Os testes SQL de permissão e cota devem ser feitos em transação com rollback.

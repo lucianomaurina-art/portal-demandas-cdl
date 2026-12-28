@@ -487,6 +487,19 @@ function batchForm(draft){
   db.requests.unshift(...records);tab='requests';filter='';save();batchDetails(id);
  });
 }
+// Called only by the authenticated parent portal; fills the existing form without saving.
+window.prepareAssistantPurchase=(fields,context)=>{
+ if(!window.purchaseAssistantReady)throw new Error('Aguarde a sincronização das compras antes de preparar a proposta.');
+ if(!portalProfile||!parent.purchasePortalProfile?.(window))throw new Error('Entre no Portal CDL para preparar a compra.');
+ if($('modal').open)throw new Error('Feche ou conclua o formulário de compras aberto antes de carregar outra proposta.');
+ batchForm();
+ const form=$('form');
+ const put=(name,value)=>{const el=form.querySelector('[name="'+name+'"]');if(!el||value==null)return;if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===value))return;el.value=el.maxLength>0?String(value).slice(0,el.maxLength):value;el.dispatchEvent(new Event('change',{bubbles:true}));};
+ put('batchTitle',fields.title);put('requester',fields.requester);put('purchaseReason',fields.purpose);
+ put('title',fields.item_description);put('qty',fields.quantity);put('unit',fields.unit);put('need',fields.need);put('center',fields.center);put('estimate',fields.estimate);
+ const message=document.createElement('p');message.className='muted';message.textContent='Proposta preparada com auxílio de IA. Confira os itens e complete os campos antes de registrar.';form.prepend(message);
+ if(context?.runId){const prior=form.onsubmit;form.onsubmit=event=>{const count=db.requests.length;prior(event);if(db.requests.length>count){for(const row of db.requests.slice(0,db.requests.length-count))log(row,'Preparação assistida por IA · '+context.runId);save();}};}
+};
 function preferredOptions(category,selected,forQuote=false){
  const suppliers=activeVendors().map(supplier=>({supplier,status:validation(supplier.id,category)}))
   .filter(({status})=>forQuote||status==='Validado')
@@ -1850,9 +1863,10 @@ async function startPurchasing(){
     if(existing)line.center=existing;
     else (centers.OBZ??=[]).push(line.center);
    }
+   window.purchaseAssistantReady=true;
   }catch(error){budgetCatalogError=error.message;note(error.message);}
  }
  render();
 }
-startPurchasing();
+window.purchasingReady=startPurchasing();
 </script></html>
