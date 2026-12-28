@@ -67,5 +67,26 @@ window.KpiStore = (() => {
   async function audit(id) {
     return check(await client.from('kpi_audit').select('version,created_at,actor_id').eq('indicator_id',id).order('created_at',{ascending:false}).limit(30));
   }
-  return {boot,save,related,audit,users,canEdit,manager,profile:()=>profile};
+  async function aiStatus() {
+    try { const r=await client.functions.invoke('kpi-recommendations',{body:{operation:'status'}}); return !r.error&&r.data?.available===true; } catch { return false; }
+  }
+  async function analyzeAI(indicatorId,year,month) {
+    const r=await client.functions.invoke('kpi-recommendations',{body:{indicatorId,year,month}});
+    if(r.error||r.data?.error)throw new Error(r.data?.error||'A análise por IA não está disponível neste momento.');
+    if(r.data.version!==versions.get(indicatorId))throw new Error('Indicador alterado em outro acesso. Atualize os dados.');
+    return r.data;
+  }
+  async function createActionDemand(indicatorId,recommendationId,ownerId,deadline) {
+    const data=await check(await client.rpc('create_kpi_action_demand',{p_indicator:indicatorId,p_recommendation:recommendationId,p_owner:ownerId,p_deadline:deadline,p_version:versions.get(indicatorId)}));
+    const record=await check(await client.from('kpi_records').select('payload,version,owner_id').eq('id',indicatorId).single());
+    versions.set(indicatorId,record.version);owners.set(indicatorId,record.owner_id);
+    return {demand:data,record:record.payload};
+  }
+  async function actionLinks(indicatorId) {
+    const links=await check(await client.from('kpi_recommendation_demands').select('recommendation_id,demand_id').eq('indicator_id',indicatorId));
+    if(!links.length)return [];
+    const demands=await check(await client.from('demands').select('id,protocol,description,status,deadline').in('id',links.map(l=>l.demand_id)));
+    return links.map(l=>({...l,demand:demands.find(d=>d.id===l.demand_id)}));
+  }
+  return {boot,save,related,audit,users,aiStatus,analyzeAI,createActionDemand,actionLinks,canEdit,manager,profile:()=>profile};
 })();
