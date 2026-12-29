@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+test('target review keeps zero targets and strategic CRM visible independently of entry filters',()=>{
+ const html=readFileSync(new URL('../kpis/index.html',import.meta.url),'utf8');
+ const code=html.slice(html.indexOf('const targetReviewFilters='),html.indexOf("document.addEventListener('change',e=>{if(e.target.dataset.targetReview"));
+ const app={innerHTML:''};
+ const record=(id,name,targets,goal)=>({id,name,targets,goal,active:true});
+ const crm=record('OBZ-OE2-RK5','Associados sem interação registrada no CRM',Array(11).fill(null).concat(0),'0 associados');
+ const missing=record('MAT-test','Sem definição',Array(12).fill(null),null);
+ const full=record('MAT-full','Meta zero mensal',Array(12).fill(0),'0');
+ const context=vm.createContext({app,records:[crm,missing,full],matrixById:{'MAT-test':{},'MAT-full':{}},pairs:k=>k.targets.map(n=>[n,null]),indicatorSpec:k=>({goal:k.goal}),normalize:v=>v.toLowerCase(),h:v=>String(v??''),opts:()=>'',months:Array.from({length:12},(_,i)=>String(i+1))});
+ vm.runInContext(code+';targetReview()',context);
+ assert.match(app.innerHTML,/Associados sem interação registrada no CRM/);
+ assert.match(app.innerHTML,/Meta apenas em dezembro/);
+ assert.match(app.innerHTML,/12 meses com meta/);
+ assert.match(app.innerHTML,/Sem meta anual/);
+ vm.runInContext("targetReviewFilters.status='close';targetReview()",context);
+ assert.match(app.innerHTML,/Associados sem interação registrada no CRM/);
+ assert.doesNotMatch(app.innerHTML,/Meta zero mensal/);
+});
