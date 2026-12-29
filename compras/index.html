@@ -63,6 +63,7 @@ const portalProfile=parent===window?null:parent.purchasePortalProfile?.(window);
 const role=()=>portalProfile?.role??$('role').value;
 const ownerKey=()=>portalProfile?.id??role();
 const admin=()=>role()==='admin';
+const canWaive=()=>admin()&&portalProfile?.email==='gestorexecutivo@cdl-nh.com.br';
 const manager=()=>role()==='manager';
 const canDeleteVendor=()=>admin()||manager();
 const actor=()=>portalProfile?.name||(admin()?'Luciano':manager()?'Gestor':'Colaborador');
@@ -125,6 +126,13 @@ function flushCloudSave(){
     if(error.code==='CONFLICT'){
      const latest=await parent.loadPurchasePortalState(window);
      const remote=normalizeState(latest.payload);
+     if((snapshot.orders||[]).some(order=>order.waiver&&!(base.orders||[]).some(previous=>previous.id===order.id&&same(previous.waiver,order.waiver)))){
+      db=remote;cloudVersion=Number(latest.version);cloudBase=clone(remote);
+      cloudSavePending=false;
+      try{storeLocal()}catch{}
+      close();render();note('A solicitação foi atualizada por outra pessoa. Reabra e confirme a dispensa novamente.');
+      return;
+     }
      snapshot=mergeConcurrent(base,snapshot,remote);
      // Keep the final item if two users try to remove different items at once.
      for(const row of remote.requests){
@@ -391,7 +399,7 @@ function batchDetails(id){
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
  open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(reviews.length?'<div class="actions"><button id="batchQuoteReport">Emitir relatório de orçamentos</button>'+ (admin()?'<button class="primary" id="goToPurchaseApproval">Aprovar e gerar ordem de compra</button>':'')+'</div>':'')+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr data-request-line="'+r.id+'"><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
- (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
+ (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+(canWaive()&&items.some(waivableItem)?'<div class="actions"><button type="button" id="waivePurchase">Dispensar requisitos e gerar ordem de compra</button></div>':'')+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  if($('goToPurchaseApproval'))$('goToPurchaseApproval').onclick=()=>$('batchApproval').scrollIntoView({block:'start'});
  if($('batchQuoteReport'))$('batchQuoteReport').onclick=()=>openQuoteReport(id);
@@ -405,6 +413,7 @@ function batchDetails(id){
  wireQuoteSubmission(id);
  if($('addBatchQuoteLink'))$('addBatchQuoteLink').onclick=()=>addBatchQuoteLink(id);
  if(admin()&&reviews.length)wireApproval(items,reviews);
+ if($('waivePurchase'))$('waivePurchase').onclick=()=>openPurchaseWaiver(items);
  if(pending.length)$('form').onsubmit=e=>{
   e.preventDefault();
   const status=e.submitter?.value,reason=new FormData(e.target).get('reason').trim();
@@ -1626,16 +1635,46 @@ function wireApproval(items,reviews){
  approveItems(chosen,f.get('reason').trim(),()=>batchDetails(batchId(items[0])),'batchApprovalError',f.get('caveat')?.trim());
  };
 }
-function approveItems(items,reason,reopen,errorId,caveat=''){
- if(!admin())return;
+const waivableItem=r=>!r.orderId&&!r.approval&&['analysis','quote','fix','review'].includes(r.status);
+function issuanceIssue(r){
+ const quote=selectedQuote(r);
+ if(!vendor(quote?.vendor)||!Number.isSafeInteger(toCents(quote?.price))||toCents(quote.price)<=0)
+  return 'Indique o fornecedor e registre o valor orçado para emitir a ordem.';
+ return '';
+}
+function openPurchaseWaiver(items){
+ if(!canWaive())return;
+ const pending=items.filter(waivableItem);
+ const id=batchId(items[0]);
+ open('Dispensa de requisitos · '+protocol(id),'<form id="form"><p>Selecione os itens da ordem. A confirmação será registrada no histórico da compra.</p>'+
+ pending.map(r=>{
+  const issue=issuanceIssue(r);
+  return '<p><label><input type="checkbox" name="line" value="'+esc(r.id)+'" '+(issue?'disabled':'checked')+'> '+esc(r.title)+'</label>'+
+   (issue?'<br><small>'+esc(issue)+'</small>':'')+'</p>';
+ }).join('')+field('Justificativa da dispensa','<textarea name="reason" maxlength="600" required></textarea>')+
+ '<p id="waiverError" role="alert"></p><button type="submit" class="primary">Revisar e confirmar dispensa</button> <button type="button" id="cancelWaiver">Voltar</button></form>');
+ $('cancelWaiver').onclick=()=>batchDetails(id);
+ submit(f=>approveItems(pending.filter(r=>f.getAll('line').includes(String(r.id))),String(f.get('reason')||'').trim(),()=>batchDetails(id),'waiverError','',true));
+}
+function approveItems(items,reason,reopen,errorId,caveat='',waive=false){
+ if(!admin()||(waive&&!canWaive()))return;
  const error=message=>{$(errorId).textContent=message};
  if(!items.length||!reason){error('Selecione pelo menos um item e registre o parecer.');return}
  for(const r of items){
-  const issue=approvalIssue(r);
+  const issue=waive?(visible().includes(r)&&waivableItem(r)?issuanceIssue(r):'O item já mudou de etapa. Reabra a solicitação.'):approvalIssue(r);
   if(issue){error(r.title+' · '+issue);return}
  }
  const issue=budgetCheck(items,r=>toCents(selectedQuote(r).price));
- if(issue){error(issue);return}
+ if(issue&&!waive){error(issue);return}
+ const waived=waive?Object.fromEntries(items.map(r=>[r.id,[...new Set([
+  r.status==='review'?'':'Envio prévio para análise e confirmação da negociação',
+  quoteReadiness({...r,status:'quote',returnToAnalysis:false}),
+  approvalIssue({...r,status:'review'}),
+  issue
+ ].filter(Boolean))]])):null;
+ if(waive&&!confirm('Autoriza emitir a ordem com dispensa dos requisitos abaixo?\n\n'+
+  items.map(r=>r.title+' · '+(waived[r.id].join(' / ')||'Nenhuma pendência identificada')).join('\n')+
+  '\n\nJustificativa: '+reason))return;
  const groups=new Map();
  for(const r of items){
   const id=selectedQuote(r).vendor;
@@ -1655,10 +1694,10 @@ function approveItems(items,reason,reopen,errorId,caveat=''){
    const quote=selectedQuote(r);
    r.approval={...quote,vendor:supplier,reason,caveat,minimum:required(r),quoteCount:r.quotes.length,exception:r.exception};
    r.status='approved';r.orderId=id;
-   log(r,'Aprovado · '+orderCode(id)+' · '+reason);
+   log(r,(waive?'Aprovado com dispensa':'Aprovado')+' · '+orderCode(id)+' · '+reason+(waive&&waived[r.id].length?' · '+waived[r.id].join(' / '):''));
    return {id:r.id,title:r.title,specifications:r.reason,reference:quote.evidence,qty:r.qty,unit:r.unit,center:r.center,activity:r.activity,need:r.need,budgetId:r.budgetId,cents:Math.round(quote.price*100),days:quote.days,payment:paymentLabel(quote),wholesale:quote.wholesale};
   });
-  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,supplierDetails,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
+  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,supplierDetails,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,...(waive?{waiver:{reason,requirements:Object.fromEntries(rows.map(r=>[r.id,waived[r.id]]))}}:{}),items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
  }
  try{storeLocal();queueCloudSave()}catch{
   orders.splice(0,index);
