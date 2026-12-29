@@ -295,7 +295,8 @@ function estimateLabel(r){
 function quotedValue(r){return r.approval?.price??selectedQuote(r)?.price;}
 function indicatedSupplier(r){
  const quote=selectedQuote(r);
- return r.approval?.vendor||(quote?vendor(quote.vendor)?.name:'')||'A indicar';
+ const reference=vendor(r.preferred)?.name;
+ return r.approval?.vendor||(quote?vendor(quote.vendor)?.name:'')||(reference?reference+' · Referência para cotação':'A indicar');
 }
 function sharedQuoteDocuments(id){return db.batchQuoteDocuments?.[id]||[];}
 function batchQuoteLinks(items){
@@ -651,7 +652,11 @@ function requestForm(r,back,includeInBatch){
  }
  if(!r)current.minimum=required(current);
  Object.assign(current,data);if(!r)db.requests.push(current);
- log(current,r?'Atualizou o item.':adding?'Incluiu item na solicitação.':'Registrou a solicitação.');tab='requests';save();if(back)back();else details(current)});
+ log(current,r?'Atualizou o item.':adding?'Incluiu item na solicitação.':'Registrou a solicitação.');
+ const savedItemId=current.id,preferred=current.preferred;
+ tab='requests';save();if(back)back();else details(current);
+ void confirmWorkflowSave(state=>state?.requests?.some(item=>item.id===savedItemId&&String(item.preferred||'')===String(preferred||'')),preferred?'Fornecedor de referência salvo: '+vendor(preferred).name+'.':'Item salvo.');
+ });
 }
 function log(r,message){r.log.unshift(new Date().toLocaleString('pt-BR')+' · '+actor()+' · '+message)}
 const supplierFields=[
