@@ -430,11 +430,15 @@ function wireSupplyPicker(name,unit){
 function renderSupplies(){
  const items=[...db.supplies].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  $('view').innerHTML='<section><h2>Cadastro de insumos</h2><p>Os nomes cadastrados aparecem como sugestões nas solicitações de compra.</p>'+
-  (admin()?'<button id="newSupply" class="primary">Cadastrar insumo</button>':'')+
+  (admin()?'<div class="actions"><button id="newSupply" class="primary">Cadastrar insumo</button><button id="supplyModel">Baixar modelo de importação</button><button id="importSupplies">Importar planilha</button></div>':'')+
   (items.length?'<ul>'+items.map(item=>'<li><strong>'+esc(item.name)+'</strong> · '+esc(item.unit)+
    (item.category?' · '+esc(item.category):'')+(item.notes?'<br>'+esc(item.notes):'')+
    (admin()?' <button data-edit-supply="'+esc(item.id)+'">Editar</button>':'')+'</li>').join('')+'</ul>':'<p>Nenhum insumo cadastrado.</p>')+'</section>';
- if($('newSupply'))$('newSupply').onclick=()=>supplyForm();
+ if($('newSupply')){
+  $('newSupply').onclick=()=>supplyForm();
+  $('supplyModel').onclick=downloadVendorModel;
+  $('importSupplies').onclick=openSupplyImport;
+ }
  document.querySelectorAll('[data-edit-supply]').forEach(button=>button.onclick=()=>supplyForm(items.find(item=>item.id===button.dataset.editSupply)));
 }
 function supplyForm(item){
@@ -645,12 +649,60 @@ const supplierFields=[
 ];
 const normalizeDoc=value=>value.replace(/[.\/\s-]/g,'').toUpperCase();
 const vendorColumns=[...supplierFields.map(([key,label])=>[key,key==='doc'?'CNPJ ou identificação':label]),['categories','Categorias de fornecimento'],['notes','Observações comerciais']];
+const supplyHeaders=['Nome padronizado','Unidade padrão','Categoria','Especificação'];
+function parseSupplyRows(rows){
+ const [header,...data]=rows;
+ if(!header||supplyHeaders.some((label,index)=>String(header[index]??'').trim()!==label)){
+  throw new Error('Use a aba Insumos do modelo e mantenha os cabeçalhos.');
+ }
+ const names=new Set(db.supplies.map(item=>norm(item.name)));
+ const items=[];
+ for(const [index,row] of data.entries()){
+  const [name,unit,category,notes]=supplyHeaders.map((_,col)=>String(row[col]??'').trim());
+  if(!name&&!unit&&!category&&!notes)continue;
+  if(!name||!purchaseUnits.includes(unit)||name.length>120||category.length>80||notes.length>300||names.has(norm(name))){
+   throw new Error('Linha '+(index+2)+': confira o nome único, a unidade e os limites dos campos.');
+  }
+  names.add(norm(name));
+  items.push({name,unit,category,notes});
+ }
+ if(!items.length)throw new Error('Preencha pelo menos um insumo.');
+ return items;
+}
+function openSupplyImport(){
+ if(!admin())return;
+ open('Importar insumos','<form id="form">'+field('Planilha de cadastro','<input type="file" name="file" accept=".xlsx,.xls" required>')+
+  '<p id="supplyImportResult" role="alert"></p><button class="primary" type="submit">Validar e importar</button></form>');
+ const form=$('form');
+ submit(async data=>{
+  const button=form.querySelector('button');
+  if(!admin()||button.disabled)return;
+  button.disabled=true;
+  try{
+   const file=data.get('file');
+   const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+   if(!form.isConnected||!admin())return;
+   const sheet=workbook.Sheets.Insumos;
+   if(!sheet)throw new Error('A aba Insumos está faltando.');
+   const items=parseSupplyRows(XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:'',blankrows:true}));
+   const records=items.map(item=>({...item,id:crypto.randomUUID()}));
+   db.supplies.push(...records);
+   save();close();
+   void confirmWorkflowSave(state=>records.every(item=>state?.supplies?.some(saved=>saved.id===item.id)),
+    records.length+' insumo(s) importado(s).');
+  }catch(error){if(form.isConnected)$('supplyImportResult').textContent=error.message;}
+  finally{button.disabled=false;}
+ });
+}
 function downloadVendorModel(){
  if(!window.XLSX){note('Não foi possível carregar a ferramenta de planilhas. Atualize a página.');return;}
  const workbook=XLSX.utils.book_new();
  const sheet=XLSX.utils.aoa_to_sheet([vendorColumns.map(([,label])=>label)]);
  sheet['!cols']=vendorColumns.map(([,label])=>({wch:Math.max(20,label.length+4)}));
  XLSX.utils.book_append_sheet(workbook,sheet,'Fornecedores');
+ const suppliesSheet=XLSX.utils.aoa_to_sheet([supplyHeaders]);
+ suppliesSheet['!cols']=[{wch:36},{wch:22},{wch:32},{wch:58}];
+ XLSX.utils.book_append_sheet(workbook,suppliesSheet,'Insumos');
  const guide=XLSX.utils.aoa_to_sheet([
   ['Como preencher','Orientação'],
   ['Cadastro','Preencha um fornecedor por linha na aba Fornecedores.'],
@@ -659,11 +711,13 @@ function downloadVendorModel(){
   ['Categorias','Use os nomes abaixo. Separe múltiplas categorias por ponto e vírgula.'],
   ['Finalidade','Descreva o que o fornecedor oferece. Ex.: material de limpeza para eventos.'],
   ['Validação','As categorias importadas entram como Pendente. Cadastros existentes não são substituídos.'],
+  ['Insumos','Uma linha por insumo. Nome padronizado e unidade padrão são obrigatórios.'],
+  ['Unidades de insumos',purchaseUnits.join(', ')],
   ...categories.map(category=>['Categoria permitida',category])
  ]);
  guide['!cols']=[{wch:24},{wch:100}];
  XLSX.utils.book_append_sheet(workbook,guide,'Instruções');
- XLSX.writeFile(workbook,'modelo-cadastro-fornecedores-cdl.xlsx');
+ XLSX.writeFile(workbook,'modelo-cadastro-fornecedores-e-insumos-cdl.xlsx');
 }
 function parseVendorImport(sheet){
  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:'',blankrows:true});
