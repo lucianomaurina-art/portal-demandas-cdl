@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 test('management goals includes annual strategic goals, preserves zero and excludes service and recurring KPIs',()=>{
  const html=readFileSync(new URL('../kpis/index.html',import.meta.url),'utf8');
- const code=html.slice(html.indexOf('const managementFilters='),html.indexOf("document.addEventListener('change',e=>{if(e.target.dataset.managementFilter"));
+ const code=html.slice(html.indexOf('const managementFilters='),html.indexOf("document.addEventListener('change',e=>{if(e.target.hasAttribute('data-catalog-status'))"));
  const obz=Array.from({length:19},(_,i)=>({id:'OE2-RK'+i,objective:'Relacionamento',target:i===0?'0 associados':100,baseline:0}));
  obz.push({id:'OE5-RK2',target:1});
  const records=obz.map(r=>({id:'OBZ-'+r.id,name:r.id==='OE2-RK0'?'Associados sem interação registrada no CRM':r.id,active:true}));records.push({id:'MAT-1',name:'Serviço',active:true});
  const app={innerHTML:''},schedule=Object.fromEntries(obz.map(r=>[r.id,[0,r.id==='OE5-RK2'?'cycle':'avg']]));
- const context=vm.createContext({app,records,obz,strategicSchedule:schedule,objectiveList:[obz[0]],objectiveCode:r=>r.id.split('-')[0],pairs:()=>Array.from({length:12},(_,i)=>[i===11?0:null,null]),normalize:v=>v.toLowerCase(),h:v=>String(v??''),opts:()=>'',measure:(k,v)=>v??'—',aggregate:(k,v)=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null,ratio:()=>null,status:()=> 'good',obzUrl:'https://example.com'});
+ const context=vm.createContext({app,records,obz,assignees:[],KpiStore:{manager:()=>true},strategicSchedule:schedule,objectiveList:[obz[0]],objectiveCode:r=>r.id.split('-')[0],pairs:()=>Array.from({length:12},(_,i)=>[i===11?0:null,null]),normalize:v=>v.toLowerCase(),h:v=>String(v??''),opts:()=>'',measure:(k,v)=>v??'—',aggregate:(k,v)=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null,ratio:()=>null,status:()=> 'good',obzUrl:'https://example.com'});
  vm.runInContext(code+';managementGoals()',context);
  assert.equal(vm.runInContext('managementRows().length',context),19);
  assert.match(app.innerHTML,/Associados sem interação registrada no CRM/);
