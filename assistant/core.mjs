@@ -32,7 +32,8 @@ export function normalizeQuery(input){
  const question=String(input.question||'').trim();if(question.length<3||question.length>2000)throw new Error('Escreva de 3 a 2.000 caracteres.');
  const year=Number(input.year),month=input.month==null||input.month===''?null:Number(input.month);
  if(!Number.isInteger(year)||year<2020||year>2100||month!==null&&(!Number.isInteger(month)||month<0||month>11))throw new Error('Competência inválida.');
- return {module,mode,question,year,month,centerId:typeof input.centerId==='string'?input.centerId.slice(0,80):null,lineId:typeof input.lineId==='string'?input.lineId.slice(0,80):null};
+ if(input.kpiFocus!=null&&!['current','service','all'].includes(input.kpiFocus))throw new Error('Foco de KPI inválido.');
+ return {module,mode,question,year,month,...(input.kpiFocus?{kpiFocus:input.kpiFocus,indicatorId:typeof input.indicatorId==='string'?input.indicatorId.slice(0,80):null,serviceCode:typeof input.serviceCode==='string'?input.serviceCode.slice(0,80):null,liveRows:input.liveRows??null}:{}),centerId:typeof input.centerId==='string'?input.centerId.slice(0,80):null,lineId:typeof input.lineId==='string'?input.lineId.slice(0,80):null};
 }
 /** @param {Array<number|string|null|undefined>} values @param {number|null} month */
 export function sumMonths(values,month=null){return (month===null?(values||[]):[(values||[])[month]]).reduce((n,v)=>n+(Number.isFinite(Number(v))?Number(v):0),0);}

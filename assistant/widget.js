@@ -1,4 +1,4 @@
-import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields} from './core.mjs?v=20261229-forms';
+import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields} from './core.mjs?v=20261229-focus';
 const adapter=window.CDLAssistantAdapter;
 if(adapter)mount();
 function mount(){
@@ -10,7 +10,7 @@ function mount(){
  <div class="row"><label>Módulo<select id="module">${Object.entries(MODULES).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label><label>O que deseja fazer?<select id="mode"><option value="ajuda">Como usar</option><option value="consultar">Consultar e analisar</option><option value="criar">Criar ou preparar</option></select></label></div>
  <p class="hint" id="explanation">Tire dúvidas ou consulte registros conforme seu acesso.</p>
  <div class="row" id="period"><label>Exercício / ano do KPI<input id="year" type="number" min="2020" max="2100" value="2027"></label><label>Mês (OBZ e KPI)<select id="month"><option value="">Anual / mês atual do KPI</option>${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'].map((x,i)=>`<option value="${i}">${x}</option>`).join('')}</select></label></div>
- <div id="target"></div><div class="chips"><button id="startExample">Como começar</button><button id="summaryExample">Resumo da situação</button></div>
+ <div id="kpiScope" hidden><label>Foco da análise<select id="kpiFocus"><option value="current">Indicador / janela atual</option><option value="service">Um serviço</option><option value="all">Todos os KPIs</option></select></label><label id="serviceLabel" hidden>Serviço<select id="kpiService"></select></label><p class="hint" id="kpiContext" role="status"></p></div><div id="target"></div><div class="chips"><button id="startExample">Como começar</button><button id="summaryExample">Resumo da situação</button></div>
  <section id="conversation" aria-label="Conversa com o assistente" aria-live="polite"></section><section id="progress" hidden></section><section id="result" hidden></section>
  <form id="ask" class="composer"><label>Seu pedido ou ajuste<textarea id="question" maxlength="2000" required placeholder="Ex.: preciso comprar duas cadeiras para o financeiro."></textarea></label><button class="primary" id="send">Enviar mensagem</button><p class="status" role="status" id="status"></p></form>
  </div></section>`;
@@ -20,18 +20,27 @@ function mount(){
  const node=(tag,value,cls)=>{const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;return el};
  function visible(open){opened=open;$('panel').hidden=!open;launch.hidden=open;launch.setAttribute('aria-expanded',String(open));document.body.classList.toggle('cdl-assistant-sidecar',open)}
  function reset(message=''){epoch++;history=[];binding=null;actorId=null;inlineDraft={};inlineBase={};showAllFields=false;lastRunId=null;for(const id of ['conversation','result','progress']){$(id).replaceChildren();if(id!=='conversation')$(id).hidden=true}$('status').textContent=message;}
- function context(){const c=adapter.context?.()||{};return{module:$('module').value,mode:$('mode').value,question:$('question').value.trim(),year:Number($('year').value),month:$('month').value===''?null:Number($('month').value),centerId:c.centerId||null,lineId:$('line')?.value||c.lineId||null};}
- function settings(){reset();const module=$('module').value,mode=$('mode').value;$('period').hidden=mode==='ajuda'||!['todos','obz','kpis'].includes(module);$('explanation').textContent=mode==='criar'?'Descreva o pedido. Os campos serão preenchidos ao lado, sem gravar. Você pode ajustar por mensagem ou editar o formulário.':'Tire dúvidas ou consulte registros conforme seu acesso.';$('target').replaceChildren();if(module==='obz'&&mode==='criar'){
+ function context(){const c=adapter.context?.()||{},k=c.kpiContext||{},focus=$('kpiFocus').value;if($('module').value==='kpis'&&focus==='current'&&k.invalid)throw new Error('Corrija o valor inválido na série antes de analisar.');return{...($('module').value==='kpis'?{kpiFocus:focus,indicatorId:focus==='current'?k.indicatorId:null,serviceCode:focus==='service'?$('kpiService').value:null,liveRows:focus==='current'?k.liveRows:null}:{}),module:$('module').value,mode:$('mode').value,question:$('question').value.trim(),year:Number($('year').value),month:$('month').value===''?null:Number($('month').value),centerId:c.centerId||null,lineId:$('line')?.value||c.lineId||null};}
+ function settings(){reset();refreshKpiContext();const module=$('module').value,mode=$('mode').value;$('period').hidden=mode==='ajuda'||!['todos','obz','kpis'].includes(module);$('explanation').textContent=mode==='criar'?'Descreva o pedido. Os campos serão preenchidos ao lado, sem gravar. Você pode ajustar por mensagem ou editar o formulário.':'Tire dúvidas ou consulte registros conforme seu acesso.';$('target').replaceChildren();if(module==='obz'&&mode==='criar'){
   const list=adapter.context?.().lines||[],label=node('label','Rubrica para preparar análise'),sel=node('select');sel.id='line';sel.append(new Option('Selecione uma rubrica',''));for(const x of list)sel.append(new Option(x.description,x.id));sel.value=adapter.context?.().lineId||'';sel.onchange=()=>reset();label.append(sel);$('target').append(label,node('p','A assistência no OBZ altera somente justificativa e alternativa.','hint'));
  }}
+ function refreshKpiContext(){
+  const active=$('module').value==='kpis';$('kpiScope').hidden=!active;if(!active)return;
+  const k=adapter.context?.().kpiContext||{},current=$('kpiFocus').value==='current',service=$('kpiFocus').value==='service';
+  const selected=$('kpiService').value;$('kpiService').replaceChildren(new Option('Selecione um serviço',''));for(const s of k.services||[])$('kpiService').append(new Option(s.name,s.code));$('kpiService').value=selected||k.serviceCode||'';$('serviceLabel').hidden=!service;
+  $('year').disabled=current;$('month').disabled=current;if(current&&k.indicatorId){$('year').value=k.year;$('month').value=k.month}
+  $('kpiContext').textContent=current?(k.indicatorId?k.indicatorName+' · '+(Number(k.month)+1)+'/'+k.year+(k.liveRows?' · Prévia: alterações ainda não salvas.':' · Dados salvos.'):'Abra um indicador ou selecione um no painel mensal.'):service?'A análise considera apenas os indicadores do serviço escolhido.':'A análise considera todos os KPIs acessíveis.';
+ }
+ $('kpiFocus').onchange=()=>{reset();refreshKpiContext()};$('kpiService').onchange=()=>reset();
+ window.addEventListener('cdl-kpi-context-change',()=>{if(!busy)refreshKpiContext()});
  function bubble(role,text){const el=node('div',null,'bubble '+role);el.append(node('small',role==='user'?'Você':'Assistente CDL'),node('span',text));$('conversation').append(el);el.scrollIntoView?.({block:'nearest',behavior:'smooth'});}
- function setBusy(value){busy=value;for(const id of ['send','module','mode','year','month','newTask'])$(id).disabled=value;if($('line'))$('line').disabled=value;root.querySelectorAll('[data-inline-completion] input,[data-inline-completion] select,[data-inline-completion] textarea,[data-inline-completion] button').forEach(el=>{if(value){if(!Object.hasOwn(el.dataset,'busyDisabled'))el.dataset.busyDisabled=el.disabled?'1':'0';el.disabled=true}else if(Object.hasOwn(el.dataset,'busyDisabled')){el.disabled=el.dataset.busyDisabled==='1'||Boolean(el.dataset.locked);delete el.dataset.busyDisabled}});}
- launch.onclick=()=>{if(!initialized){$('module').value=adapter.context?.().module||'todos';settings();initialized=true}visible(true);$('question').focus();if(binding)refreshProgress();};
+ function setBusy(value){busy=value;for(const id of ['send','module','mode','year','month','newTask','kpiFocus','kpiService'])$(id).disabled=value;if($('line'))$('line').disabled=value;root.querySelectorAll('[data-inline-completion] input,[data-inline-completion] select,[data-inline-completion] textarea,[data-inline-completion] button').forEach(el=>{if(value){if(!Object.hasOwn(el.dataset,'busyDisabled'))el.dataset.busyDisabled=el.disabled?'1':'0';el.disabled=true}else if(Object.hasOwn(el.dataset,'busyDisabled')){el.disabled=el.dataset.busyDisabled==='1'||Boolean(el.dataset.locked);delete el.dataset.busyDisabled}});}
+ launch.onclick=()=>{if(!initialized){$('module').value=adapter.context?.().module||'todos';settings();initialized=true}refreshKpiContext();visible(true);$('question').focus();if(binding)refreshProgress();};
  $('close').onclick=()=>{visible(false);launch.focus()};$('newTask').onclick=()=>{reset('Nova conversa. Os campos do formulário foram mantidos.');$('question').value='';$('question').focus();};
  for(const id of ['module','mode','year','month'])$(id).onchange=settings;
  $('startExample').onclick=()=>{$('question').value='Como usar este módulo?';$('question').focus()};$('summaryExample').onclick=()=>{$('mode').value='consultar';settings();$('question').value='Resuma a situação atual e aponte o que merece atenção.';$('question').focus()};
  $('ask').onsubmit=async event=>{
-  event.preventDefault();if(busy)return;if(Object.keys(inlineDraft).length){$('status').textContent='Clique em Aplicar dados preenchidos antes de enviar outra mensagem. Você também pode descartar o preenchimento pendente.';$('progress').scrollIntoView?.({block:'nearest',behavior:'smooth'});return}const q=context();if(q.question.length<3){$('status').textContent='Descreva o pedido com pelo menos 3 caracteres.';return}
+  event.preventDefault();if(busy)return;if(Object.keys(inlineDraft).length){$('status').textContent='Clique em Aplicar dados preenchidos antes de enviar outra mensagem. Você também pode descartar o preenchimento pendente.';$('progress').scrollIntoView?.({block:'nearest',behavior:'smooth'});return}let q;try{q=context()}catch(error){$('status').textContent=error.message;return}if(q.question.length<3){$('status').textContent='Descreva o pedido com pelo menos 3 caracteres.';return}
   const token=epoch,priorHistory=history.slice(-6);let before=null;
   setBusy(true);$('status').textContent='';
   try{
@@ -66,7 +75,7 @@ function mount(){
     await refreshProgress(true);
    }else if(q.mode==='criar'&&binding)await refreshProgress(true);
   }catch(error){if(epoch===token){$('status').textContent=error.message;if(!$('question').value)$('question').value=q.question;if(binding)await refreshProgress(true);}}
-  finally{setBusy(false);}
+  finally{setBusy(false);refreshKpiContext();}
  };
  function renderEvidence(data,q){
   const result=$('result');result.replaceChildren();result.hidden=false;

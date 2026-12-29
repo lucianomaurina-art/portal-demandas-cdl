@@ -11,7 +11,7 @@ async function assistantPurchaseFrame(){
 window.CDLAssistantAdapter={
  db:()=>db,
  auth:async()=>{if(!db)return null;const {data}=await db.auth.getUser();return data.user&&profile?.active?{userId:data.user.id}:null},
- context:()=>({module:({'nova':'demandas',plano:'demandas',dashboard:'demandas','nova-ideia':'ideias',ideias:'ideias',compras:'compras','compras-triagem':'compras',kpis:'kpis'})[location.hash.slice(2)]||'todos'}),
+ context:()=>({kpiContext:location.hash==='#/kpis'?document.querySelector('#kpiModuleFrame')?.contentWindow?.getKpiAssistantContext?.():null,module:({'nova':'demandas',plano:'demandas',dashboard:'demandas','nova-ideia':'ideias',ideias:'ideias',compras:'compras','compras-triagem':'compras',kpis:'kpis'})[location.hash.slice(2)]||'todos'}),
  begin:async(module)=>{
   if(module==='compras'){const frame=await assistantPurchaseFrame();return frame.beginAssistantPurchase()}
   const form=$(module==='demandas'?'#demandForm':module==='ideias'?'#ideaForm':'#absent');

@@ -28,7 +28,7 @@ window.KpiStore = (() => {
         document.body.replaceChildren(Object.assign(document.createElement('p'),{textContent:'Sessão encerrada. Entre novamente no Portal da CDL.'}));
       }
     });
-    return {catalog:catalog.payload,records:rows.map(r=>r.payload),central:{krs:centralKrs.data||[],portfolio:centralPortfolio.data||[],unavailable:!!(centralKrs.error||centralPortfolio.error)}};
+    return {catalog:catalog.payload,records:rows.map(r=>({...r.payload,assignedUserId:r.owner_id||null})),central:{krs:centralKrs.data||[],portfolio:centralPortfolio.data||[],unavailable:!!(centralKrs.error||centralPortfolio.error)}};
   }
   async function save(row) {
     if (saving) throw new Error('Aguarde a gravação em andamento.');
