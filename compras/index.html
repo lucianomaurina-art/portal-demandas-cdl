@@ -39,7 +39,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
-<nav aria-label="Portal de Demandas e Compras" id="nav"><button data-tab="requests">Solicitação de compra</button><button data-tab="orders">Ordens de compra</button><button data-tab="budget">Orçamento aprovado</button><button data-tab="vendors">Fornecedores</button><button data-tab="costs">Histórico de compras</button><button id="archiveTab" data-tab="archive" hidden>Inativos</button><a href="https://drive.google.com/drive/folders/1OYkBpzPSk1MxEa0L9j3uEf53s9ysKZYU" target="_blank" rel="noopener noreferrer">Pasta de documentos</a><button data-tab="design">Fluxo e regras</button></nav>
+<nav aria-label="Portal de Demandas e Compras" id="nav"><button data-tab="requests">Solicitação de compra</button><button data-tab="orders">Ordens de compra</button><button data-tab="budget">Orçamento aprovado</button><button data-tab="vendors">Fornecedores</button><button data-tab="supplies">Insumos</button><button data-tab="costs">Histórico de compras</button><button id="archiveTab" data-tab="archive" hidden>Inativos</button><a href="https://drive.google.com/drive/folders/1OYkBpzPSk1MxEa0L9j3uEf53s9ysKZYU" target="_blank" rel="noopener noreferrer">Pasta de documentos</a><button data-tab="design">Fluxo e regras</button></nav>
 <div id="notice" role="status"></div><div id="view"></div><footer>Protótipo com dados fictícios. As alterações ficam no navegador. Use somente dados de teste.</footer></main>
 <dialog id="modal"><div class="row spread"><h2 id="modalTitle"></h2><button id="close" aria-label="Fechar">Fechar</button></div><div id="body"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
@@ -418,6 +418,45 @@ function unitSelect(selected=''){
  const units=selected&&!purchaseUnits.includes(selected)?[...purchaseUnits,selected]:purchaseUnits;
  return '<select name="unit" aria-label="Unidade" required><option value="">Selecione</option>'+options(units,selected)+'</select>';
 }
+function supplyOptions(){
+ return '<datalist id="supplyOptions">'+db.supplies.map(item=>'<option value="'+esc(item.name)+'"></option>').join('')+'</datalist>';
+}
+function wireSupplyPicker(name,unit){
+ name.addEventListener('change',()=>{
+  const item=db.supplies.find(item=>norm(item.name)===norm(name.value));
+  if(item){name.value=item.name;if(!unit.value)unit.value=item.unit;}
+ });
+}
+function renderSupplies(){
+ const items=[...db.supplies].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+ $('view').innerHTML='<section><h2>Cadastro de insumos</h2><p>Os nomes cadastrados aparecem como sugestões nas solicitações de compra.</p>'+
+  (admin()?'<button id="newSupply" class="primary">Cadastrar insumo</button>':'')+
+  (items.length?'<ul>'+items.map(item=>'<li><strong>'+esc(item.name)+'</strong> · '+esc(item.unit)+
+   (item.category?' · '+esc(item.category):'')+(item.notes?'<br>'+esc(item.notes):'')+
+   (admin()?' <button data-edit-supply="'+esc(item.id)+'">Editar</button>':'')+'</li>').join('')+'</ul>':'<p>Nenhum insumo cadastrado.</p>')+'</section>';
+ if($('newSupply'))$('newSupply').onclick=()=>supplyForm();
+ document.querySelectorAll('[data-edit-supply]').forEach(button=>button.onclick=()=>supplyForm(items.find(item=>item.id===button.dataset.editSupply)));
+}
+function supplyForm(item){
+ if(!admin())return;
+ open(item?'Editar insumo':'Cadastrar insumo','<form id="form">'+
+  field('Nome padronizado','<input name="name" maxlength="120" required value="'+esc(item?.name)+'">')+
+  field('Unidade padrão',unitSelect(item?.unit))+
+  field('Categoria (opcional)','<input name="category" maxlength="80" value="'+esc(item?.category)+'">')+
+  field('Especificação (opcional)','<textarea name="notes" maxlength="300">'+esc(item?.notes)+'</textarea>')+
+  '<p id="supplyError" role="alert"></p><button class="primary">Salvar insumo</button></form>');
+ submit(data=>{
+  if(!admin())return;
+  const name=data.get('name').trim();
+  if(!name||db.supplies.some(candidate=>candidate!==item&&norm(candidate.name)===norm(name))){
+   $('supplyError').textContent='Informe um nome de insumo que ainda não esteja cadastrado.';return;
+  }
+  const values={name,unit:data.get('unit'),category:data.get('category').trim(),notes:data.get('notes').trim()};
+  if(item)Object.assign(item,values);
+  else db.supplies.push({id:crypto.randomUUID(),...values});
+  save();close();note('Insumo salvo no catálogo.');
+ });
+}
 function batchForm(draft){
  if(draft&&!visibleDrafts().includes(draft))return;
  const origin=draft?.demandId?demandById(draft.demandId):null;
@@ -429,13 +468,13 @@ function batchForm(draft){
  field('Tipo de aquisição'+help('Todos os tipos seguem pelo mesmo fluxo. A indicação de contrato serve para orientar a documentação e a aprovação.'),'<select name="route" id="purchaseRoute">'+options(['Compra de bens e materiais','Serviços sem contrato','Serviços com contrato','Mercado e gêneros de consumo'])+'</select>')+
  '<p id="purchaseRouteInfo" class="route-guidance">Informe o valor estimado disponível. Ele será confirmado ou atualizado nas cotações.</p>'+
  '<div class="scroll"><table class="itemTable"><thead><tr><th>Descrição do item'+help('Descreva claramente o bem, material ou serviço, incluindo medidas e especificações importantes.')+'</th><th>Qtd.'+help('Informe a quantidade necessária.')+'</th><th>Unidade'+help('Escolha como a quantidade será medida: unidade, kit, serviço por hora, diária e outras opções.')+'</th><th>Data necessária'+help('Data em que o item ou serviço precisa estar disponível ou concluído.')+'</th><th>Centro de serviço ou apoio'+help('Área da CDL que utilizará ou será beneficiada pela aquisição.')+'</th><th>Rubrica aprovada (opcional)'+help('Vincule ao OBZ quando houver rubrica publicada. Se ainda não houver, deixe em branco.')+'</th><th>Valor estimado total (R$)'+help('Estimativa inicial do valor total deste item ou serviço. O valor definitivo será registrado na cotação.')+'</th><th>Fornecedor homologado'+help('É opcional nesta etapa. Se já houver fornecedor validado, ele pode ser indicado aqui.')+'</th><th>Observação'+help('Registre instalação, garantia, condições técnicas, necessidade de contrato ou outras orientações.')+'</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>'+
- '<div class="actions"><button type="button" id="addItem">+ Adicionar item</button><button type="submit" class="primary">Registrar solicitação</button></div><p id="batchError" role="alert"></p></form>',true);
+ supplyOptions()+'<div class="actions"><button type="button" id="addItem">+ Adicionar item</button><button type="submit" class="primary">Registrar solicitação</button></div><p id="batchError" role="alert"></p></form>',true);
  $('form').dataset.assistantToken=crypto.randomUUID();
  const rows=$('itemRows');
  let replicatedDate='';
  function add(){
   const row=rows.insertRow();
-  row.innerHTML='<td><textarea name="title" aria-label="Descrição do item" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="180"></textarea></td><td><input name="qty" aria-label="Quantidade" type="number" min="1" value="1" required></td><td>'+unitSelect()+'</td><td><input name="need" aria-label="Data necessária" type="date" required><button type="button" data-replicate-date>Replicar data</button></td><td><select name="center" aria-label="Centro" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items)+'</optgroup>').join('')+'</select></td><td><select name="budgetId" aria-label="Rubrica aprovada (opcional)"></select></td><td><input name="estimate" aria-label="Total estimado opcional" type="number" min="0.01" step="0.01"></td><td><select name="preferred" aria-label="Fornecedor homologado"></select></td><td><textarea name="reason" aria-label="Observação"></textarea></td><td><button type="button" aria-label="Remover item">×</button></td>';
+  row.innerHTML='<td><input name="title" list="supplyOptions" aria-label="Descrição do item" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="180"></td><td><input name="qty" aria-label="Quantidade" type="number" min="1" value="1" required></td><td>'+unitSelect()+'</td><td><input name="need" aria-label="Data necessária" type="date" required><button type="button" data-replicate-date>Replicar data</button></td><td><select name="center" aria-label="Centro" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items)+'</optgroup>').join('')+'</select></td><td><select name="budgetId" aria-label="Rubrica aprovada (opcional)"></select></td><td><input name="estimate" aria-label="Total estimado opcional" type="number" min="0.01" step="0.01"></td><td><select name="preferred" aria-label="Fornecedor homologado"></select></td><td><textarea name="reason" aria-label="Observação"></textarea></td><td><button type="button" aria-label="Remover item">×</button></td>';
   const get=name=>row.querySelector('[name="'+name+'"]');
   const updateSupplier=()=>get('preferred').innerHTML=preferredOptions(budgetLine(get('budgetId').value)?.category,get('preferred').value);
   const updateBudget=()=>{
@@ -457,6 +496,7 @@ function batchForm(draft){
    $('purchaseRouteInfo').textContent='Data de necessidade aplicada a todos os itens.';
   };
   row.querySelector('button').onclick=()=>{if(rows.rows.length>1)row.remove()};
+  wireSupplyPicker(get('title'),get('unit'));
   get('title').focus();
  }
  $('addItem').onclick=add;add();
@@ -532,6 +572,8 @@ function render(){
  renderOrders();
  }else if(tab==='budget'){
  renderBudget();
+ }else if(tab==='supplies'){
+ renderSupplies();
  }else if(tab==='vendors'){
  $('view').innerHTML='<div class="row spread"><h2>Cadastro e validação</h2><div class="actions"><button id="vendorModel">Baixar planilha modelo</button><button id="vendorImport">Importar fornecedores</button><button id="newVendor" class="primary">+ Cadastrar fornecedor</button></div></div><div class="grid">'+activeVendors().map(v=>'<div class="card"><h3>'+esc(v.name)+'</h3><small>'+esc(v.doc)+' '+esc(v.contact)+'</small>'+Object.entries(v.status).map(([cat,status])=>'<p>'+esc(cat)+'<br><span class="tag">'+status+'</span></p>').join('')+'<button data-vendor="'+v.id+'">Abrir cadastro e histórico</button>'+'</div>').join('')+'</div>';
  $('newVendor').onclick=()=>vendorForm();
@@ -560,10 +602,11 @@ function requestForm(r,back,includeInBatch){
  if(adding&&!newItemStage(currentItems()))return;
  const defaults=r??(adding?{center:currentItems()[0].center,need:currentItems()[0].need}:undefined);
  const forQuote=r?editable(r):adding&&newItemStage(currentItems())==='quote';
- open(adding?'Incluir item · '+protocol(includeInBatch):r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,defaults?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(defaults?.need)+'">')+'</div>'+field(forQuote?'Fornecedor para cotação':'Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred,forQuote)+'</select>')+
+ open(adding?'Incluir item · '+protocol(includeInBatch):r?'Editar item':'Nova solicitação','<form id="form">'+field('Item ou serviço','<input name="title" list="supplyOptions" placeholder="'+esc(itemDescriptionHint)+'" required maxlength="120" value="'+esc(r?.title)+'">')+supplyOptions()+'<div class="grid">'+field('Centro de serviço ou apoio','<select name="center" required><option value="">Selecione</option>'+Object.entries(centers).map(([group,items])=>'<optgroup label="'+group+'">'+options(items,defaults?.center)+'</optgroup>').join('')+'</select>')+field('Quantidade','<input name="qty" type="number" min="1" required value="'+(r?.qty||1)+'">')+field('Unidade',unitSelect(r?.unit))+field('Data necessária','<input name="need" type="date" required value="'+esc(defaults?.need)+'">')+'</div>'+field(forQuote?'Fornecedor para cotação':'Fornecedor homologado','<select name="preferred" id="editPreferred">'+preferredOptions(budgetLine(r?.budgetId)?.category,r?.preferred,forQuote)+'</select>')+
  field('Observação e especificações','<textarea name="reason">'+esc(r?.reason)+'</textarea>')+budgetFields(defaults)+quoteValueSummary(r,false)+'<p id="editBudgetError" role="alert"></p><div class="actions"><button class="primary">'+ (adding?'Incluir item':'Salvar alterações')+'</button>'+((r||adding)?'<button type="button" id="cancelItemEdit">Cancelar</button>':'')+'</div></form>');
  if(r||adding)$('cancelItemEdit').onclick=()=>back?back():details(r);
  wireBudgetFields(defaults,forQuote);
+ wireSupplyPicker($('form').elements.title,$('form').elements.unit);
  submit(f=>{
  if(r&&!canEditRequestItem(r))return;
  const items=adding?currentItems():[],stage=adding?newItemStage(items):'quote';
@@ -1881,7 +1924,7 @@ if(portalProfile){
 }
 function normalizeState(value){
  const state=value&&typeof value==='object'?clone(value):{};
- for(const field of ['vendors','requests','drafts','orders','demands'])if(!Array.isArray(state[field]))state[field]=[];
+ for(const field of ['vendors','requests','drafts','orders','demands','supplies'])if(!Array.isArray(state[field]))state[field]=[];
  for(const item of state.requests){
   if(item.status==='signature')item.status=item.orderId?'approved':'review';
  }
