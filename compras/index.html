@@ -1526,18 +1526,48 @@ function renderOrders(){
  wireOrders();
 }
 const orderIssueDate=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
-function createPurchaseOrderPdf(order, Pdf){
+async function loadPurchaseOrderLogo(){
+ const response=await fetch('../logo-cdl.svg?v=2');
+ if(!response.ok)throw new Error('Não foi possível carregar a marca da CDL. Tente baixar novamente.');
+ const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
+ const logo=svg.querySelector('image')?.getAttribute('href');
+ if(!logo?.startsWith('data:image/png;base64,'))throw new Error('O logotipo da CDL está indisponível.');
+ return logo;
+}
+function createPurchaseOrderPdf(order, Pdf, logo){
  const pdf=new Pdf({format:'a4',unit:'mm'});
  const supplier=order.supplierDetails??vendor(order.vendorId)??{};
  const margin=19, width=172, bottom=275;
- let y=22;
- const nextPage=()=>{pdf.addPage();y=22;};
+ let y=58;
+ const drawHeader=()=>{
+  pdf.setFillColor('#08365f');
+  pdf.rect(0,0,210,43,'F');
+  pdf.setFillColor('#83c631');
+  pdf.rect(0,43,210,2,'F');
+  pdf.setFillColor('#ffffff');
+  pdf.roundedRect(margin,9,78,25,2,2,'F');
+  pdf.addImage(logo,'PNG',margin+4,10.35,70,70*652/2048,'cdl-logo','FAST');
+  pdf.setFont('helvetica','bold');
+  pdf.setFontSize(12);
+  pdf.setTextColor('#ffffff');
+  pdf.text('COMPRAS E SERVIÇOS',191,20,{align:'right'});
+  pdf.setFont('helvetica','normal');
+  pdf.setFontSize(10);
+  pdf.text(orderCode(order.id),191,28,{align:'right'});
+ };
+ drawHeader();
+ const nextPage=()=>{pdf.addPage();drawHeader();y=58;};
  const line=(value,bold=false,size=10)=>{
   pdf.setFont('helvetica',bold?'bold':'normal');
   pdf.setFontSize(size);
   const height=size*.45;
   for(const text of pdf.splitTextToSize(String(value),width)){
-   if(y>bottom)nextPage();
+   if(y>bottom){
+    nextPage();
+    pdf.setFont('helvetica',bold?'bold':'normal');
+    pdf.setFontSize(size);
+   }
+   pdf.setTextColor(bold?'#08365f':'#102a43');
    pdf.text(text,margin,y);y+=height;
   }
  };
@@ -1577,19 +1607,22 @@ function createPurchaseOrderPdf(order, Pdf){
  y+=9;
  line('Assinatura digital',true,12);
  y+=23;
+ pdf.setDrawColor('#1e6596');
  pdf.line(margin,y,margin+86,y);
  y+=6;
  line('Luciano de Oliveira Maurina',true);
  line('Gestor Executivo CDL');
  return pdf;
 }
-function downloadPurchaseOrder(order,error){
+async function downloadPurchaseOrder(order,error){
+ error.textContent='';
  try{
   if(portalProfile&&!cloudBase?.orders?.some(saved=>saved.id===order.id&&saved.batch===order.batch))
    throw new Error('A gravação desta ordem ainda não foi confirmada.');
   const Pdf=window.jspdf?.jsPDF;
   if(!Pdf)throw new Error('O gerador de PDF não carregou. Atualize o portal e tente novamente.');
-  createPurchaseOrderPdf(order,Pdf).save(orderCode(order.id)+'.pdf');
+  const logo=await loadPurchaseOrderLogo();
+  createPurchaseOrderPdf(order,Pdf,logo).save(orderCode(order.id)+'.pdf');
  }catch(problem){error.textContent=problem.message;}
 }
 function showApprovedOrderDownloads(orders,back){
