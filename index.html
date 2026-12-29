@@ -24,6 +24,7 @@
       <a href="#/nova-ideia" data-module="ideias">Ideias e Inovação</a>
       <a href="#/compras" data-module="compras">Compras e Serviços</a>
       <a href="#/kpis" data-module="kpis">KPIs da CDL</a>
+      <a href="#/calculadora-leads" data-module="leads">Calculadora de Leads</a>
       <a href="https://lucianomaurina-art.github.io/cdl-obz-2027-homologacao/" target="_blank" rel="noopener noreferrer" aria-label="OBZ 2027 (nova aba)">OBZ 2027 ↗</a>
     </nav>
     <section id="setup" class="view hidden"><div class="card narrow"><h1>Ativação pendente</h1><p>O sistema está pronto, mas ainda precisa receber o endereço e a chave pública do banco.</p></div></section>
@@ -80,10 +81,23 @@
             <strong>Abrir KPIs da CDL</strong>
           </div>
         </a>
+        <a class="entry-card budget-entry portal-module" href="#/calculadora-leads">
+          <span class="entry-icon" aria-hidden="true">▤</span>
+          <div class="portal-module-body">
+            <div class="portal-module-meta"><small>Comercial</small><span class="portal-status portal-status-active">Acesso interno</span></div>
+            <h2>Calculadora de Leads</h2>
+            <p>Simule serviços e consulte propostas comerciais.</p>
+            <strong>Abrir Calculadora de Leads</strong>
+          </div>
+        </a>
       </div>
-      <p class="portal-module-note">O OBZ 2027 abre em outra aba e ainda pode solicitar um login próprio. A área de compras exige acesso interno.</p>
+      <p class="portal-module-note">Compras, KPIs e Calculadora de Leads usam o acesso interno do portal. O OBZ 2027 abre em outra aba e segue as permissões de orçamento.</p>
     </section>
 
+    <section id="calculadora-leads" class="view hidden">
+      <p id="leadsModuleStatus" role="status"></p>
+      <iframe id="leadsModuleFrame" title="Calculadora de Leads" hidden style="width:100%;height:90vh;border:0;border-radius:12px"></iframe>
+    </section>
     <section id="kpis" class="view hidden admin-view">
       <p id="kpiModuleStatus" role="status"></p>
       <iframe id="kpiModuleFrame" title="KPIs da CDL" hidden style="width:100%;height:90vh;border:0;border-radius:12px"></iframe>
@@ -293,7 +307,7 @@
     <div class="modal-actions"><button id="submitPurchasePilot" type="button" class="primary hidden" disabled>Enviar para triagem</button><button id="purchaseSourceDemand" class="secondary" hidden>Abrir demanda de origem</button><button id="closePurchaseRecord" class="secondary">Fechar</button></div>
   </dialog>
   <script src="config.js"></script>
-  <script src="app.js?v=kanban-arraste-lateral-v1"></script>
+  <script src="app.js?v=calculadora-leads-portal-v1"></script>
   <script src="ideas.js?v=assistente-continuo-20261228"></script>
 <script src="assistant/forms.js?v=20261229-forms"></script>
 <script src="assistant/portal-adapter.js?v=20261229-focus"></script>
