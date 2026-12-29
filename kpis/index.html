@@ -8,6 +8,7 @@
 (async()=>{
 'use strict'
 const Metrics=await import('./calculations.mjs?v=20261229-entry1');
+const ScopiHistory=await import('./scopi-history.mjs?v=20261229-history1');
 const boot=await KpiStore.boot();
 const seed=boot.records
 let records=seed
@@ -55,6 +56,25 @@ async function replace(row){
   records=records.some(k=>k.id===row.id)?records.map(k=>k.id===row.id?row:k):[...records,row];
   auditCache.delete(row.id);return true;
  }catch(error){notify(error.message);return false}
+}
+function historicalMeasure(k,entry,value){return measure({...k,unit:entry.unit,decimal:entry.unit==='R$'||entry.unit==='%'?2:2},value)}
+function historicalCell(k,entry,month){
+ const pair=month===null?entry.annual:entry.pairs[month],warning=entry.warnings?.some(w=>w.month===month);
+ return '<b>'+h(historicalMeasure(k,entry,pair?.[1]))+'</b><small>Meta '+h(historicalMeasure(k,entry,pair?.[0]))+'</small><small>'+(warning?'⚠ Conferir na origem':percent(ScopiHistory.historicalAchievement(entry,month)))+'</small>';
+}
+function historicalDashboard(){
+ const available=ScopiHistory.historicalYears(records);
+ if(!available.includes(Number(state.year)))state.year=available[0]??2026;
+ const all=records.filter(k=>ScopiHistory.historicalEntry(k,state.year)),rows=all.filter(k=>{const e=ScopiHistory.historicalEntry(k,state.year);return(!state.division||e.division===state.division)&&(!state.objective||e.objective===state.objective)&&normalize(k.name).includes(normalize(state.query))});
+ const groups=rows.reduce((out,k)=>{const e=ScopiHistory.historicalEntry(k,state.year);(out[e.objective]??=[]).push(k);return out},{});
+ app.innerHTML='<section class="intro"><div><small>Relatórios anuais importados</small><h1>Histórico Scopi</h1><p>Metas e realizados originais por ano, inclusive de indicadores inativos.</p></div></section>'+
+ '<section class="panel"><div class="panelhead"><div class="controls"><label>Ano <select data-filter="year">'+opts(available,state.year)+'</select></label><select aria-label="Divisão" data-filter="division">'+opts([['','Todas as divisões'],...distinct(all.map(k=>ScopiHistory.historicalEntry(k,state.year).division))],state.division)+'</select><select aria-label="Objetivo" data-filter="objective">'+opts([['','Todos os objetivos'],...distinct(all.map(k=>ScopiHistory.historicalEntry(k,state.year).objective))],state.objective)+'</select><input data-filter="query" aria-label="Buscar indicador" placeholder="Buscar indicador" value="'+h(state.query)+'"></div><p>'+rows.length+' indicadores · Realizado em destaque; meta e atingimento abaixo.</p></div><div class="scroll"><table class="entry-matrix"><thead><tr><th>Indicador</th>'+months.map(m=>'<th>'+m+'</th>').join('')+'<th>Ano '+h(state.year)+'</th></tr></thead><tbody>'+Object.entries(groups).map(([group,list])=>'<tr class="group"><th colspan="14">'+h(group)+'</th></tr>'+list.map(k=>{const entry=ScopiHistory.historicalEntry(k,state.year);return '<tr><th><button class="link" data-open="'+h(k.id)+'" data-year="'+state.year+'">'+h(k.name)+'</button><small>Código Scopi '+h(entry.sourceCode)+' · '+h(entry.division)+'</small></th>'+entry.pairs.map((_,i)=>'<td>'+historicalCell(k,entry,i)+'</td>').join('')+'<td>'+historicalCell(k,entry,null)+'</td></tr>'}).join('')).join('')+(!rows.length?'<tr><td colspan="14">Nenhum indicador neste recorte.</td></tr>':'')+'</tbody></table></div><div class="foot">Campos vazios permanecem sem informação. A coluna anual reproduz o valor do relatório, sem recalcular soma ou média. Valores atípicos são sinalizados. Clique no indicador para consultar a origem.</div></section>';
+}
+function historicalSeries(k){
+ const entry=ScopiHistory.historicalEntry(k,state.year),available=ScopiHistory.historicalYears([k]);
+ return '<div class="toolbar"><label>Ano <select data-series-year>'+opts(available,state.year)+'</select></label></div><p class="notice">Histórico importado do Scopi, somente para consulta. Unidade conforme o arquivo: '+h(entry.unit||'não informada')+'.</p>'+
+ (entry.warnings?.length?'<div class="notice"><b>Conferência na origem</b>'+entry.warnings.map(w=>'<p>'+h(w.month===null?'Ano':allMonths[w.month])+' · '+h(w.kind)+': '+h(w.raw)+'. '+h(w.message)+'</p>').join('')+'</div>':'')+
+ '<div class="scroll"><table><thead><tr><th>Competência</th><th>Meta</th><th>Realizado</th><th>Realizado ÷ meta</th></tr></thead><tbody>'+entry.pairs.map((p,i)=>'<tr><td>'+allMonths[i]+'</td><td>'+h(historicalMeasure(k,entry,p[0]))+'</td><td>'+h(historicalMeasure(k,entry,p[1]))+'</td><td>'+percent(ScopiHistory.historicalAchievement(entry,i))+'</td></tr>').join('')+'<tr><th>Ano (conforme relatório)</th><td>'+h(historicalMeasure(k,entry,entry.annual[0]))+'</td><td>'+h(historicalMeasure(k,entry,entry.annual[1]))+'</td><td>'+percent(ScopiHistory.historicalAchievement(entry,null))+'</td></tr></tbody></table></div><p class="muted">Origem: '+h(entry.source)+' · '+h(entry.sheet)+' · linhas '+h(entry.sourceRows.join(' e '))+' · Código Scopi '+h(entry.sourceCode)+'.</p>';
 }
 let catalogStatus='active';
 function dashboard(){
@@ -146,6 +166,7 @@ function plot(k,selected,focusMonth=null){
  return '<div class="scroll"><svg class="chart" viewBox="0 0 900 240" role="img" aria-label="Gráfico de metas e valores realizados">'+drawing+'</svg></div><div class="toolbar">'+source.map(s=>'<span style="color:'+s.color+'">'+(s.dash?'◇':'●')+' '+s.name+'</span>').join('')+'</div>'
 }
 function series(k){
+ if(ScopiHistory.historicalEntry(k,state.year))return historicalSeries(k);
  const y=state.year, raw=pairs(k,y), legacy=reportOnly(k,y)
  const m=matrixById[k.id]
  const is2027=Number(y)===2027
@@ -185,7 +206,7 @@ function detail(){
 }
 function render(){
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.view===state.view))
- if(state.view==='metas')managementGoals();else if(state.view==='lancamentos')entryDashboard();else if(state.view==='detail')detail();else if(state.view==='obz')objectives();else if(state.view==='portfolio')portfolio();else if(state.view==='painel')monthlyDashboard();else dashboard()
+ if(state.view==='historico')historicalDashboard();else if(state.view==='metas')managementGoals();else if(state.view==='lancamentos')entryDashboard();else if(state.view==='detail')detail();else if(state.view==='obz')objectives();else if(state.view==='portfolio')portfolio();else if(state.view==='painel')monthlyDashboard();else dashboard()
 }
 function log(k,text){return [...(k.log||[]),{text:(KpiStore.profile().name||'Usuário interno')+' · '+text,date:new Date().toISOString()}]}
 function readNumber(value){
@@ -220,7 +241,7 @@ document.addEventListener('click',async e=>{
  if(d.open||'new' in d){
  assistantMonth=null;
  if(state.view!=='detail'){previousView=state.view;previousYear=state.year}
- Object.assign(state,{view:'detail',id:d.open??null,tab:d.open?'series':'config',compare:[],year:previousView==='historico'?2026:d.year?Number(d.year):d.open&&(matrixById[d.open]||d.open.startsWith('OBZ-'))?2027:state.year})
+ Object.assign(state,{view:'detail',id:d.open??null,tab:d.open?'series':'config',compare:[],year:previousView==='historico'?Number(state.year):d.year?Number(d.year):d.open&&(matrixById[d.open]||d.open.startsWith('OBZ-'))?2027:state.year})
  render();window.scrollTo(0,0)
  }
  if('back' in d){state.view=previousView;state.year=previousYear;render()}
