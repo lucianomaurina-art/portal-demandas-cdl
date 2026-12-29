@@ -264,7 +264,7 @@ window.loadPurchasingRubrics = async source => {
         const publication = byId.get(String(line.publication_id));
         result.push({
           id:'obz:'+line.publication_id+':'+line.obz_line_id,
-          year:publication.fiscal_year, center:publication.center_name,
+          year:publication.fiscal_year, center:publication.center_name, packageCode:publication.center_code,
           name:line.description, account:line.account_code, approved:Math.round(Number(line.approved_amount)*100),
         });
       }
@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-marca-cdl-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-detalhes-obz-v1';
 }
 
 function closePurchasePrototype() {
