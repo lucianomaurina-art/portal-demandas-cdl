@@ -171,6 +171,27 @@ function purchaseFrameIsActive(source) {
   return source === frame.contentWindow && !frame.hidden && session && profile?.active;
 }
 
+const signedOrdersBucket = 'purchase-signed-orders';
+window.uploadSignedPurchaseOrder = async (source, file, orderId, uploadId) => {
+  if (!purchaseFrameIsActive(source) || profile.role !== 'admin') throw new Error('Apenas administradores podem anexar ordens assinadas.');
+  if (!Number.isSafeInteger(orderId) || !/^[0-9a-f-]{36}$/i.test(uploadId)) throw new Error('Identificação da ordem inválida.');
+  const userId = session.user.id;
+  const path = orderId + '/' + uploadId + '.pdf';
+  const {error} = await db.storage.from(signedOrdersBucket).upload(path, file, {contentType:'application/pdf'});
+  if (!purchaseFrameIsActive(source) || session.user.id !== userId) throw new Error('Sessão encerrada.');
+  if (error) throw new Error(error.message || 'Não foi possível enviar o PDF.');
+  return path;
+};
+
+window.downloadSignedPurchaseOrder = async (source, path) => {
+  if (!purchaseFrameIsActive(source)) throw new Error('Entre no Portal de Demandas para baixar a ordem.');
+  const userId = session.user.id;
+  const {data,error} = await db.storage.from(signedOrdersBucket).download(path);
+  if (!purchaseFrameIsActive(source) || session.user.id !== userId) throw new Error('Sessão encerrada.');
+  if (error || !data) throw new Error(error?.message || 'Não foi possível baixar o PDF assinado.');
+  return data;
+};
+
 window.purchasePortalProfile = source => {
   if (!purchaseFrameIsActive(source)) return null;
   return {id: session.user.id, name: userName(), role: profile.role, email: session.user.email?.toLowerCase()};
@@ -285,7 +306,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-detalhes-obz-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-pdf-assinado-v1';
 }
 
 function closePurchasePrototype() {
