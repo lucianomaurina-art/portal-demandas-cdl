@@ -42,6 +42,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 .catalog-results{display:grid;gap:4px;max-height:220px;overflow:auto}.catalog-results button{text-align:left}
 .order-signature{margin:24px auto 8px;width:min(100%,360px);text-align:center;break-inside:avoid;page-break-inside:avoid}
 .order-signature-space{min-height:20mm;border-bottom:1px solid #172740;margin-bottom:8px}
+.signed-order{border:1px solid #8abbe5;background:#f1f7ff;margin-top:18px}.signed-order h3{margin-top:0}.signed-order form{margin-top:12px}
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
@@ -1689,16 +1690,14 @@ function orderDetails(id){
  const r=items.find(item=>item.id===line.id);
  return '<tr><td>'+esc(line.title)+' · '+esc(line.qty)+' '+esc(line.unit)+'</td><td>'+esc(line.center)+(line.budgetId?'<br><small>'+esc(line.budgetId)+'</small>':'')+'</td><td>'+activityLabel(line.activity)+'</td><td>'+dateLabel(line.need)+'</td><td>'+esc(line.days)+' d · '+esc(line.payment)+(line.wholesale?'<br><small>'+esc(line.wholesale)+'</small>':'')+'</td><td>'+cash(line.cents/100)+'</td><td>'+esc(r?orderStatus(r):'')+'</td><td>'+(r?'<button data-order-item="'+r.id+'">Abrir item</button>':'')+'</td></tr>';
  }).join('')+'</tbody></table></div>'+
- '<h3>Ordem assinada</h3><p>'+folderLink('orders','Abrir pasta de ordens assinadas')+
- (o.signedDocumentUrl?' · '+driveDocumentLink(o.signedDocumentUrl,'Abrir ordem assinada no Drive'):'')+'</p>'+
- (admin()?'<button id="attachSignedOrder">Vincular ordem assinada</button>':'')+
+ signedOrderPanel(o)+
  '<h3>Documentos fiscais da ordem</h3>'+orderFiscal(items.filter(r=>r.orderId===id))+
  '<div class="actions">'+(orderItems.some(marketActualAllowed)?'<button id="orderMarketActual" class="primary">Lançar valores da compra de mercado</button>':'')+'<button id="orderPrint">Baixar ordem em PDF</button><p id="orderDownloadError" role="alert"></p>'+
  '<button id="orderBatch">Voltar à solicitação</button>'+inactiveButton('ordem de compra')+'</div>',true);
  wireInactive('order',id);
  $('orderPrint').onclick=()=>downloadPurchaseOrder(o,$('orderDownloadError'));
  if($('orderMarketActual'))$('orderMarketActual').onclick=()=>marketActualForm(orderItems,()=>orderDetails(id));
- if($('attachSignedOrder'))$('attachSignedOrder').onclick=()=>signedOrderForm(o);
+ wireSignedOrder(o);
  document.querySelectorAll('[data-order-fiscal]').forEach(b=>b.onclick=()=>{
   const [itemId,index]=b.dataset.orderFiscal.split(':').map(Number);
   const doc=documentsOf(items.find(r=>r.id===itemId))[index];
@@ -1717,22 +1716,57 @@ function downloadOrderFiscal(doc){
  if(url){link.target='_blank';link.rel='noopener noreferrer';}else link.download=doc.name;
  link.click();
 }
-function signedOrderForm(o){
- if(!admin()||o.inactive||!ordersFor(visible()).includes(o))return;
- open('Vincular ordem assinada · '+orderCode(o.id),'<form id="form">'+driveDocumentField('orders','Link da ordem assinada no Drive',o.signedDocumentUrl)+
- '<p id="signedOrderError" role="alert"></p><div class="actions"><button class="primary">Salvar vínculo</button>'+fiscalBack()+'</div></form>');
- $('fiscalBack').onclick=()=>orderDetails(o.id);
- submit(f=>{
-  if(!admin()||o.inactive||!ordersFor(visible()).includes(o))return;
-  const url=driveFileUrl(f.get('driveUrl'));
-  if(!url){$('signedOrderError').textContent='Cole o link de um arquivo do Google Drive.';return;}
-  const previous=o.signedDocumentUrl;
-  o.signedDocumentUrl=url;
-  try{storeLocal();queueCloudSave()}catch{
-   o.signedDocumentUrl=previous;$('signedOrderError').textContent='Não foi possível salvar o vínculo.';return;
-  }
-  orderDetails(o.id);
- });
+function signedOrderPanel(order){
+ const saved=order.signedPdf;
+ return '<section class="signed-order"><h3>Ordem de compra assinada</h3>'+
+  (saved?'<p><strong>PDF anexado</strong> · '+esc(saved.name)+'</p><button type="button" id="downloadSignedPdf">Baixar PDF assinado</button>':
+   (order.signedDocumentUrl?'<p>'+driveDocumentLink(order.signedDocumentUrl,'Abrir ordem assinada no Drive')+'</p>':'<p>Nenhum PDF assinado anexado.</p>'))+
+  (admin()&&!order.inactive&&portalProfile&&parent.uploadSignedPurchaseOrder?
+   '<form id="signedOrderUpload">'+field('Selecione o PDF assinado no seu computador','<input name="signedFile" type="file" accept=".pdf,application/pdf" required>')+
+   '<button class="primary" type="submit">'+(saved?'Substituir PDF assinado':'Anexar PDF assinado')+'</button></form>':'')+
+  '<p id="signedOrderUploadStatus" role="status"></p></section>';
+}
+function wireSignedOrder(order){
+ const status=$('signedOrderUploadStatus'), form=$('signedOrderUpload');
+ const download=$('downloadSignedPdf');
+ if(download)download.onclick=async()=>{
+  try{
+   const pdf=await parent.downloadSignedPurchaseOrder(window,order.signedPdf.path);
+   const url=URL.createObjectURL(pdf), link=document.createElement('a');
+   link.href=url;link.download=order.signedPdf.name;link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch(error){status.textContent=error.message;}
+ };
+ if(!form)return;
+ let uploadedFile,uploadedPath;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const button=form.querySelector('button');
+  if(button.disabled||!admin())return;
+  const file=form.elements.signedFile.files[0];
+  button.disabled=true;
+  try{
+   if(!file||!file.name.toLowerCase().endsWith('.pdf')||file.size>10485760)
+    throw new Error('Selecione um PDF de até 10 MB.');
+   if(await file.slice(0,5).text()!=='%PDF-')throw new Error('O arquivo selecionado não é um PDF válido.');
+   status.textContent='Salvando o PDF assinado…';
+   if(uploadedFile!==file){
+    uploadedPath=await parent.uploadSignedPurchaseOrder(window,file,order.id,crypto.randomUUID());
+    uploadedFile=file;
+   }
+   const current=db.orders?.find(row=>row.id===order.id&&row.batch===order.batch&&!row.inactive);
+   if(!current)throw new Error('A ordem mudou enquanto o arquivo era enviado. Reabra a ordem.');
+   current.signedPdf={path:uploadedPath,name:file.name};
+   queueCloudSave();
+   await flushCloudSave();
+   if(!cloudBase?.orders?.some(row=>row.id===order.id&&row.batch===order.batch&&row.signedPdf?.path===uploadedPath))
+    throw new Error('O vínculo ainda não foi confirmado. Clique novamente para concluir.');
+   try{storeLocal()}catch{}
+   if(form.isConnected)orderDetails(order.id);
+   note('PDF assinado anexado à ordem.');
+  }catch(error){status.textContent=error.message;}
+  finally{button.disabled=false;}
+ };
 }
 const selectedQuote=r=>r.quotes.find(q=>String(q.vendor)===String(r.picked))??(!r.picked&&r.quotes.length===1?r.quotes[0]:undefined);
 function hasQuoteAttachment(q){
