@@ -36,6 +36,9 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 .submission-error{color:#8f1d18;background:#fff0ee;border:2px solid #b42318;border-radius:8px;padding:12px;margin:12px 0}
 .submission-error p{margin:0}.submission-error ul{margin-bottom:0}
 .quote-pending td:first-child{border-left:4px solid #b42318;background:#fff0ee;color:#8f1d18}
+.waiver-item{border:1px solid #b9c9da;border-radius:10px;margin:0 0 14px;padding:12px;min-width:0}
+.waiver-choice{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 10px;cursor:pointer}
+.waiver-choice input{width:20px;height:20px;margin:0;flex:none;cursor:pointer;accent-color:#0759a9}
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
@@ -1657,7 +1660,7 @@ function openPurchaseWaiver(items){
   const quote=selectedQuote(r);
   const supplierId=quote?.vendor??r.preferred;
   const key=esc(r.id);
-  return '<fieldset><legend>'+esc(r.title)+'</legend><label><input type="checkbox" name="line" value="'+key+'" checked> Incluir na ordem</label>'+
+  return '<fieldset class="waiver-item"><label class="waiver-choice"><input type="checkbox" name="line" value="'+key+'" checked><strong>'+esc(r.title)+'</strong></label>'+
    field('Fornecedor','<select name="vendor-'+key+'"><option value="">Selecione</option>'+
     activeVendors().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(supplier=>'<option value="'+esc(supplier.id)+'" '+(supplier.id===Number(supplierId)?'selected':'')+'>'+esc(supplier.name)+'</option>').join('')+'</select>')+
    field('Valor total do item (R$)','<input name="total-'+key+'" inputmode="decimal" value="'+esc(quote?.price??'')+'">')+
