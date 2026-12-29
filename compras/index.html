@@ -1534,6 +1534,30 @@ async function loadPurchaseOrderLogo(){
  if(!logo?.startsWith('data:image/png;base64,'))throw new Error('O logotipo da CDL está indisponível.');
  return logo;
 }
+function orderQuoteLinks(line,selected){
+ const docs=[{label:'Orçamento do fornecedor',url:selected?.attachment?.url},
+  ...(line?.quoteDocuments||[]).filter(doc=>!doc.supplier||doc.supplier===vendor(selected?.vendor)?.name)
+   .map(doc=>({label:'Documento de orçamento do item',url:doc.attachment?.url}))];
+ return uniqueOrderLinks(docs);
+}
+function uniqueOrderLinks(docs){
+ const links=new Map();
+ for(const doc of docs){
+  const url=driveFileUrl(doc.url);
+  if(url&&!links.has(url))links.set(url,{label:doc.label,url});
+ }
+ return [...links.values()];
+}
+function orderBudgetDetails(line,request){
+ const rubricId=line.budgetId;
+ if(!rubricId)return {packageLabel:'Sem pacote vinculado',rubricLabel:'Sem rubrica'};
+ const current=budgetLine(rubricId);
+ const rubric=line.budgetSnapshot??(request?.budgetId===rubricId?request.budgetSnapshot:null)??current;
+ return {
+  packageLabel:[rubric?.year,rubric?.packageCode||current?.packageCode,rubric?.center||line.center].filter(Boolean).join(' | ')||'Pacote não identificado',
+  rubricLabel:[rubric?.account,rubric?.name||rubricId].filter(Boolean).join(' | '),
+ };
+}
 function createPurchaseOrderPdf(order, Pdf, logo){
  const pdf=new Pdf({format:'a4',unit:'mm'});
  const supplier=order.supplierDetails??vendor(order.vendorId)??{};
@@ -1557,7 +1581,7 @@ function createPurchaseOrderPdf(order, Pdf, logo){
  };
  drawHeader();
  const nextPage=()=>{pdf.addPage();drawHeader();y=58;};
- const line=(value,bold=false,size=10)=>{
+ const line=(value,bold=false,size=10,url='')=>{
   pdf.setFont('helvetica',bold?'bold':'normal');
   pdf.setFontSize(size);
   const height=size*.45;
@@ -1567,14 +1591,26 @@ function createPurchaseOrderPdf(order, Pdf, logo){
     pdf.setFont('helvetica',bold?'bold':'normal');
     pdf.setFontSize(size);
    }
-   pdf.setTextColor(bold?'#08365f':'#102a43');
-   pdf.text(text,margin,y);y+=height;
+   pdf.setTextColor(url?'#1e6596':bold?'#08365f':'#102a43');
+   if(url)pdf.textWithLink(text,margin,y,{url});
+   else pdf.text(text,margin,y);
+   y+=height;
   }
  };
  const gap=()=>{y+=4;};
  line('Ordem de compra '+orderCode(order.id),true,19);
  line('Data de emissão: '+orderIssueDate(),true);
  line('Solicitação '+protocol(order.batch)+' | Aprovação: '+(order.date||'—')+' | '+(order.actor||'—'));
+ gap();
+ const shared=uniqueOrderLinks(order.quoteLinks??sharedQuoteDocuments(order.batch));
+ const sharedUrls=new Set(shared.map(doc=>doc.url));
+ line('Motivo da compra',true,12);
+ line(order.purchaseReason||requestReason(order.batch)||'Motivo não registrado');
+ if(shared.length){
+  gap();
+  line('Orçamentos da solicitação no Drive',true,12);
+  shared.forEach(doc=>line('Abrir: '+(doc.label||'Orçamento'),false,10,doc.url));
+ }
  gap();
  line('Compradora',true,12);
  line('Câmara de Dirigentes Lojistas de Novo Hamburgo');
@@ -1597,8 +1633,18 @@ function createPurchaseOrderPdf(order, Pdf, logo){
   line('Quantidade: '+item.qty+' '+item.unit+' | Valor total: '+cash(item.cents/100));
   line('Data necessária: '+dateLabel(item.need)+(item.days!=null?' | Prazo: '+item.days+' dias':''));
   line('Pagamento: '+(item.payment||'Não informado'));
-  if(item.specifications)line(item.specifications);
+  const request=db.requests.find(row=>row.id===item.id&&batchId(row)===order.batch);
+  const budget=orderBudgetDetails(item,request);
+  line('Destino da compra: '+(item.center||request?.center||'Não informado'));
+  const activity=item.activity||request?.activity;
+  if(activity)line('Ação ou atividade: '+activity);
+  line('Pacote OBZ: '+budget.packageLabel);
+  line('Rubrica: '+budget.rubricLabel);
+  if(item.specifications)line('Especificações: '+item.specifications);
   if(item.reference)line('Proposta: '+item.reference);
+  const historicalQuote=request?.quotes?.find(q=>String(q.vendor)===String(order.vendorId)&&Math.round(q.price*100)===item.cents);
+  const docs=uniqueOrderLinks(item.quoteLinks??orderQuoteLinks(request,historicalQuote));
+  docs.filter(doc=>!sharedUrls.has(doc.url)).forEach(doc=>line('Abrir: '+doc.label,false,10,doc.url));
   gap();
  });
  line('Total da ordem: '+cash(order.total/100),true,12);
@@ -1828,9 +1874,9 @@ function approveItems(items,reason,reopen,errorId,caveat='',orderData=null){
    r.approval={...quote,vendor:supplier,reason,caveat,minimum:required(r),quoteCount:r.quotes.length,exception:r.exception};
    r.status='approved';r.orderId=id;
    log(r,(waive?'Aprovado com dispensa':'Aprovado')+' · '+orderCode(id)+' · '+reason+(waive&&waived[r.id].length?' · '+waived[r.id].join(' / '):''));
-   return {id:r.id,title:r.title,specifications:r.reason,reference:quote.evidence,qty:r.qty,unit:r.unit,center:r.center,activity:r.activity,need:r.need,budgetId:r.budgetId,cents:Math.round(quote.price*100),days:quote.days,payment:paymentLabel(quote),wholesale:quote.wholesale};
+   return {id:r.id,title:r.title,specifications:r.reason,reference:quote.evidence,qty:r.qty,unit:r.unit,center:r.center,activity:r.activity,need:r.need,budgetId:r.budgetId,budgetSnapshot:r.budgetSnapshot??budgetLine(r.budgetId),quoteLinks:orderQuoteLinks(r,quote),cents:Math.round(quote.price*100),days:quote.days,payment:paymentLabel(quote),wholesale:quote.wholesale};
   });
-  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,supplierDetails,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,...(waive?{waiver:{reason,requirements:Object.fromEntries(rows.map(r=>[r.id,waived[r.id]]))}}:{}),items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
+  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),quoteLinks:uniqueOrderLinks(sharedQuoteDocuments(batchId(rows[0]))),supplier,vendorId,supplierDetails,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,...(waive?{waiver:{reason,requirements:Object.fromEntries(rows.map(r=>[r.id,waived[r.id]]))}}:{}),items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
  }
  try{storeLocal();queueCloudSave()}catch{
   orders.splice(0,index);
