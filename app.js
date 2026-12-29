@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=submissao-compras-v3';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=submissao-arrastar-v4';
 }
 
 function closePurchasePrototype() {
