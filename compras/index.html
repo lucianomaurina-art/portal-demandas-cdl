@@ -187,16 +187,63 @@ function batchStage(items){
 function batchTitle(items){return items[0].batchTitle||items[0].title}
 function batchSummary(items){return items.length+' '+(items.length===1?'item':'itens')+' · Necessidade mais próxima '+dateLabel(items.filter(r=>!['done','denied'].includes(r.status)).map(r=>r.need).sort()[0]||items.map(r=>r.need).sort()[0])}
 function boardStage(items){return batchStage(items);}
+function boardPurchaseItems(items,target){
+ return items.filter(item=>target==='ordered'?item.status==='approved':['approved','ordered'].includes(item.status));
+}
+function boardPurchaseActions(items){
+ const id=batchId(items[0]);
+ const controls=[['ordered','Registrar compra / acompanhar entrega'],['done','Confirmar recebimento']].filter(([target])=>boardPurchaseItems(items,target).length);
+ const orders=ordersFor(items);
+ return (orders.length?'<p class="meta"><strong>Ordens de compra</strong> · '+orders.map(order=>orderCode(order.id)).join(', ')+'</p>':'')+
+  items.filter(item=>item.orderId&&['approved','ordered','done'].includes(item.status))
+   .map(item=>'<p class="meta"><small>'+esc(item.title)+' · '+esc(states[item.status])+'</small></p>').join('')+
+  controls.map(([target,label])=>'<button type="button" data-purchase-progress="'+target+'" data-purchase-batch="'+id+'">'+label+'</button>').join('');
+}
+function openBoardPurchaseProgress(id,target){
+ const group=()=>batches().find(items=>batchId(items[0])===id)||[];
+ const complete=target==='done', pending=boardPurchaseItems(group(),target);
+ if(!pending.length)return;
+ const title=complete?'Confirmar recebimento':'Registrar compra e acompanhar entrega';
+ open(title+' · '+protocol(id),'<form id="form"><p>Selecione os itens que deseja avançar e informe a referência de cada um.</p>'+
+  pending.map(item=>'<section><label><input type="checkbox" name="item" value="'+esc(item.id)+'" '+(pending.length===1?'checked':'')+'> '+esc(item.title)+'</label>'+
+  field(complete?'Referência do recebimento':'Referência da compra realizada','<input name="ref-'+esc(item.id)+'" maxlength="300" placeholder="'+(complete?'Ex.: recebido em 29/12, conforme NF 123':'Ex.: NF 123 ou pedido confirmado 456')+'">')+'</section>').join('')+
+  '<div class="actions"><button id="saveBoardProgress" class="primary">'+title+'</button><button type="button" id="backBoardProgress">Voltar à solicitação</button></div><p id="boardProgressStatus" role="status"></p></form>');
+ $('backBoardProgress').onclick=()=>batchDetails(id);
+ const status=$('boardProgressStatus'),button=$('saveBoardProgress');
+ submit(async form=>{
+  if(button.disabled)return;
+  const chosen=form.getAll('item');
+  const items=boardPurchaseItems(group(),target).filter(item=>chosen.includes(String(item.id)));
+  if(!items.length||items.length!==chosen.length){status.textContent='Selecione itens disponíveis para avançar.';return;}
+  const changes=items.map(item=>({item,ref:String(form.get('ref-'+item.id)||'').trim()}));
+  const missing=changes.find(change=>!change.ref);
+  if(missing){status.textContent='Informe a referência de '+missing.item.title+'.';return;}
+  button.disabled=true;
+  for(const {item,ref} of changes){
+   item[complete?'receiptRef':'purchaseRef']=ref;
+   item.status=target;
+   log(item,states[target]+' · '+ref);
+  }
+  filter='';save();
+  if(portalProfile)await flushCloudSave();
+  if(portalProfile&&!items.every(item=>cloudBase?.requests?.some(saved=>saved.id===item.id&&saved.status===target))){
+   status.textContent='A atualização ainda não foi confirmada. Reabra a solicitação para conferir.';return;
+  }
+  if(button.isConnected)batchDetails(id);
+  note(complete?'Recebimento confirmado.':'Compra registrada em Follow-up de entrega.');
+ });
+}
 function renderBoard(){
  const groups=batches();
  $('view').innerHTML=draftList()+'<div class="row spread"><h2>Acompanhamento</h2><label>Coluna <select id="filter"><option value="">Todas</option>'+lanes.map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div><p class="muted">O quadro mostra a etapa registrada. Arraste um cartão para abrir a ação correspondente.</p><div class="board">'+lanes.filter(([stage])=>!filter||filter===stage).map(([stage,label])=>{
   const cards=groups.filter(items=>boardStage(items)===stage);
   return '<div class="lane" data-lane="'+stage+'"><h3>'+label+' · '+cards.length+'</h3>'+cards.map(items=>'<div class="card" draggable="true" data-drag-batch="'+batchId(items[0])+'"><small>'+protocol(batchId(items[0]))+'</small><h3>'+esc(batchTitle(items))+'</h3><p class="muted">'+esc(batchSummary(items))+'</p>'+
-   '<button data-batch="'+batchId(items[0])+'">Abrir solicitação</button>'+
+   '<button data-batch="'+batchId(items[0])+'">Abrir solicitação</button>'+boardPurchaseActions(items)+
    (admin()&&items.some(item=>item.status==='review')?'<button class="primary" data-approve-batch="'+batchId(items[0])+'">Aprovar e gerar OC</button>':'')+
    (items.some(item=>item.status==='review')?'<button data-quote-report="'+batchId(items[0])+'">Emitir relatório de orçamentos</button>':'')+'</div>').join('')+'</div>';
  }).join('')+'</div>';
  wireBoardDrag();
+ document.querySelectorAll('[data-purchase-progress]').forEach(button=>button.onclick=()=>openBoardPurchaseProgress(Number(button.dataset.purchaseBatch),button.dataset.purchaseProgress));
  wireDrafts();
  $('filter').onchange=e=>{filter=e.target.value;render()};
  document.querySelectorAll('[data-approve-batch]').forEach(button=>button.onclick=()=>{
@@ -246,6 +293,10 @@ function wireBoardDrag(){
 }
 function moveBoardCard(items,target){
  const source=batchStage(items),id=batchId(items[0]);
+ if(['ordered','done'].includes(target)&&boardPurchaseItems(items,target).length){
+  openBoardPurchaseProgress(id,target);
+  return;
+ }
  if(boardStage(items)===target)return;
  const current=items.filter(item=>item.status===source);
  if(source==='analysis'&&target==='quote'){
@@ -275,11 +326,6 @@ function moveBoardCard(items,target){
   return;
  }
  if(source==='fix'&&target==='quote'){details(current[0]);return;}
- if((source==='approved'&&target==='ordered')||(source==='ordered'&&target==='done')){
-  details(current[0]);
-  $('form')?.querySelector('input')?.focus();
-  return;
- }
  note('Abra a solicitação e conclua a ação da etapa atual para avançar.');
 }
 const activityLabel=activity=>esc(activity||'Não informada');
