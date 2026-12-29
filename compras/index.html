@@ -253,13 +253,7 @@ function moveBoardCard(items,target){
   const form=$('submitBudgetReview');
   if(!form)return;
   form.scrollIntoView({block:'start'});
-  const hasPending=quoteSubmissionItems(items).some(item=>quoteReadiness(item));
-  if(hasPending){
-   form.requestSubmit();
-   return;
-  }
-  if(!confirm('Confirmar a revisão das cotações e a conclusão da negociação para enviar '+protocol(id)+' à análise?'))return;
-  form.elements.confirmed.checked=true;
+  if(!confirm('Enviar '+protocol(id)+' para análise e aprovação?'))return;
   form.requestSubmit();
   return;
  }
@@ -602,8 +596,8 @@ function render(){
  }else{
  $('view').innerHTML=`<section><h2>Fluxo e regras</h2><ol>
  <li><strong>Solicitação.</strong> Registre a necessidade. A rubrica do OBZ e o preço estimado são opcionais. Serviços que exigem contrato seguem pelo fluxo de contratos.</li>
- <li><strong>Orçamento.</strong> Registre e anexe três cotações de fornecedores distintos, com valor total, prazo, referência e condições de pagamento. Para mercado, registre uma cotação em atacado e a conferência dos descontos com o cartão. Para pagamento com cartão, registre a autorização.</li>
- <li><strong>Análise.</strong> Revise as cotações e a negociação, salve os fornecedores indicados e use Submeter solicitação orçada para análise. O gestor pode aprovar integral ou parcialmente, registrar ressalvas, devolver para ajuste ou reprovar. A aprovação revalida o saldo e gera ordens por fornecedor.</li>
+ <li><strong>Orçamento.</strong> Registre as cotações disponíveis. O aprovador decide se precisa solicitar propostas adicionais. Para mercado, registre uma cotação em atacado e a conferência dos descontos com o cartão. Para pagamento com cartão, registre a autorização.</li>
+ <li><strong>Análise.</strong> Revise as cotações e a negociação, salve os fornecedores indicados e use Enviar para análise e aprovação. O gestor pode aprovar integral ou parcialmente, registrar ressalvas, devolver para ajuste ou reprovar. A aprovação revalida o saldo e gera ordens por fornecedor.</li>
  <li><strong>Ordem e compra.</strong> Ao aprovar, o gestor gera a ordem e libera o registro da compra. O documento fiscal anexado ao item fica acessível na ordem.</li></ol>
  <p><strong>Documentos no Drive.</strong> ${folderLink('quotes','Cotações')} · ${folderLink('orders','Ordens assinadas')} · ${folderLink('fiscal','Notas e cupons')} · ${folderLink('contracts','Contratos e aditivos')}. Salve o arquivo no Drive e cole o link no formulário correspondente. Os vínculos desta versão ficam no navegador.</p>
  <p><strong>Controles para a integração.</strong> Separar os papéis de solicitante, aprovador, recebimento e financeiro. Antes do pagamento, confrontar ordem, recebimento e nota ou cupom. Registrar divergências, cancelamentos e liberação de saldos com autorização e histórico.</p>
@@ -914,11 +908,11 @@ function quoteReadiness(r){
 }
 function quoteSubmissionPanel(items){
  const pending=quoteSubmissionItems(items);
- if(!pending.some(r=>r.status!=='analysis'))return '';
+ if(!pending.length)return '';
  const issues=pending.map(r=>({r,issue:quoteReadiness(r)})).filter(x=>x.issue);
  return '<section><h3>Submissão para análise</h3>'+
- (issues.length?'<ul>'+issues.map(({r,issue})=>'<li>'+esc(r.title)+' · '+esc(issue)+'</li>').join('')+'</ul>':'<p>Os itens pendentes têm cotações anexadas e fornecedor indicado.</p>')+
- '<form id="submitBudgetReview"><label><input type="checkbox" name="confirmed"> Confirmei a revisão das cotações e concluí a negociação.</label>'+
+ (issues.length?'<p>Itens para conferir na análise (envio liberado)</p><ul>'+issues.map(({r,issue})=>'<li>'+esc(r.title)+' · '+esc(issue)+'</li>').join('')+'</ul>':'<p>Os itens pendentes têm cotações anexadas e fornecedor indicado.</p>')+
+ '<form id="submitBudgetReview">'+
  field('Resultado da negociação (opcional)','<textarea name="negotiation" maxlength="600"></textarea>')+
  '<div class="actions"><button type="submit" class="primary">Submeter solicitação orçada para análise</button></div><div id="budgetReviewError" role="alert" tabindex="-1" hidden></div></form></section>';
 }
@@ -936,9 +930,6 @@ function wireQuoteSubmission(id){
   const button=form.querySelector('button[type="submit"]');
   if(button.disabled)return;
   const feedback=form.querySelector('#budgetReviewError');
-  const confirmation=form.elements.confirmed;
-  confirmation.removeAttribute('aria-invalid');
-  document.querySelectorAll('[data-request-line]').forEach(row=>row.classList.remove('quote-pending'));
   const show=(message,details=[],isError=true)=>{
    feedback.hidden=false;
    feedback.classList.toggle('submission-error',isError);
@@ -960,21 +951,7 @@ function wireQuoteSubmission(id){
   const group=batches().find(items=>batchId(items[0])===id);
   const pending=group?quoteSubmissionItems(group):[];
   if(!pending.length){show('Não há itens em cotação para submeter. Atualize a solicitação.');return;}
-  const issues=pending.map(item=>[item,quoteReadiness(item)]).filter(([,issue])=>issue);
   const data=new FormData(form);
-  const needsConfirmation=!data.has('confirmed');
-  if(issues.length||needsConfirmation){
-   for(const [item] of issues)document.querySelector('[data-request-line="'+item.id+'"]')?.classList.add('quote-pending');
-   const details=issues.map(([item,issue])=>item.title+' · '+issue);
-   if(needsConfirmation){
-    confirmation.setAttribute('aria-invalid','true');
-    details.push('Marque a confirmação de revisão das cotações.');
-   }
-   show('Corrija as pendências para enviar à aprovação.',details);
-   return;
-  }
-  const issue=budgetCheck(pending,item=>toCents(selectedQuote(item).price));
-  if(issue){show(issue);return;}
   button.disabled=true;
   show('Enviando para análise…',[],false);
   const negotiation=String(data.get('negotiation')||'').trim();
@@ -990,7 +967,7 @@ function wireQuoteSubmission(id){
   };
   for(const entry of previous){
    entry.item.status='review';
-   log(entry.item,'Submeteu a solicitação orçada para análise.'+(negotiation?' · '+negotiation:''));
+   log(entry.item,'Enviou a solicitação para análise.'+(negotiation?' · '+negotiation:''));
    entry.submissionLog=entry.item.log[0];
   }
   try{
@@ -1074,8 +1051,9 @@ function wireLocalQuoteUploads(r){
   }catch(error){button.disabled=false;note(error.message);}
  });
 }
+function canEditQuotes(r){return visible().includes(r)&&(editable(r)||admin()&&r.status==='review');}
 function quoteForm(r,q,selectedVendor){
- if(!editable(r)||r.returnToAnalysis)return;
+ if(!canEditQuotes(r)||r.returnToAnalysis)return;
  const vendors=activeVendors().filter(v=>v.id===q?.vendor||!r.quotes.some(x=>x.vendor===v.id))
   .sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
  const number=q?r.quotes.indexOf(q)+1:r.quotes.length+1;
@@ -1103,7 +1081,7 @@ function quoteForm(r,q,selectedVendor){
  let uploadId=crypto.randomUUID();
  form.elements.quoteFile.onchange=()=>{uploadId=crypto.randomUUID()};
  submit(async f=>{
-  if(!editable(r))return;
+  if(!canEditQuotes(r))return;
   const data=Object.fromEntries(f),file=data.quoteFile;
   delete data.quoteFile;
   const driveUrl=driveFileUrl(data.driveUrl),hasDriveInput=Boolean(data.driveUrl?.trim());
@@ -1126,7 +1104,7 @@ function quoteForm(r,q,selectedVendor){
     return;
    }
   }
-  if($('form')!==form||!$('modal').open||!editable(r))return;
+  if($('form')!==form||!$('modal').open||!canEditQuotes(r))return;
   if(!activeVendors().includes(vendor(data.vendor))||r.quotes.some(x=>x!==q&&x.vendor===data.vendor)){ $('saveQuote').disabled=false;return; }
   data.price=final/100;data.gross=Number(data.gross);data.discount=Number(data.discount);
   const previous=r.quotes;
@@ -1185,11 +1163,13 @@ function quoteAttachmentForm(r){
  });
 }
 function quoteCards(r,edit,review,cheapest,attachmentLink){
- const canQuote=edit&&!r.returnToAnalysis;
+ const canQuote=(edit||review)&&!r.returnToAnalysis;
  const count=r.quotes.length;
  const cards=r.quotes.map((q,index)=>{
   const supplier=vendor(q.vendor);
-  return '<li><strong>'+esc(supplier?.name||'Fornecedor não localizado')+'</strong> · '+cash(q.price)+' · '+attachmentLink(q)+'<details><summary>Detalhes da proposta '+(index+1)+'</summary>'+
+  const indication=q.vendor===r.picked?' <strong class="tag">Fornecedor indicado</strong>':
+   (canQuote||review)&&supplier&&!supplier.deleted?' <button type="button" data-pick-quote="'+esc(q.vendor)+'">Indicar este fornecedor</button>':'';
+  return '<li><strong>'+esc(supplier?.name||'Fornecedor não localizado')+'</strong> · '+cash(q.price)+' · '+attachmentLink(q)+indication+'<details><summary>Detalhes da proposta '+(index+1)+'</summary>'+
    '<p><strong>'+cash(q.price)+'</strong> · Valor final'+(q===cheapest?' · Menor custo':'')+(q.vendor===r.picked?' · Indicado':'')+'</p>'+
    '<p><small>Bruto '+cash(q.gross??q.price)+' · Desconto '+cash(q.discount??0)+'</small></p>'+
    '<p>'+esc(q.days)+' dias · '+esc(paymentLabel(q))+(q.wholesale?'<br>'+esc(q.wholesale):'')+'</p>'+
@@ -1197,7 +1177,7 @@ function quoteCards(r,edit,review,cheapest,attachmentLink){
    '<div class="actions">'+(supplier&&admin()&&(edit||review)?'<button data-validate="'+q.vendor+'">Avaliar fornecedor</button>':'')+
    (supplier&&!supplier.deleted&&canQuote?'<button data-quote="'+q.vendor+'">Editar orçamento</button>':'')+'</div></details></li>';
  }).join('');
- return '<section class="quote-area"><div class="row spread"><div><h3>Orçamentos do item</h3><small>'+count+' registrado(s) · Mínimo exigido: '+required(r)+'</small></div>'+
+ return '<section class="quote-area"><div class="row spread"><div><h3>Orçamentos do item</h3><small>'+count+' registrado(s) · Referência para análise: '+required(r)+'</small></div>'+
   (canQuote?'<button class="primary" id="addQuote">+ Adicionar orçamento '+(count+1)+'</button>':'')+'</div>'+
   (cards?'<ul>'+cards+'</ul>':'<p class="muted">Nenhum orçamento registrado para este item.</p>')+
   '<details class="info"><summary>Documentos complementares'+(r.quoteDocuments?.length?' ('+r.quoteDocuments.length+')':'')+'</summary>'+
@@ -1218,10 +1198,10 @@ function details(r){
  (edit?'<div class="actions"><button id="editRequest">Editar item</button></div>':'')+
  orderLinks([r])+
  (edit&&r.status==='fix'&&r.returnToAnalysis?'<div class="actions"><button class="primary" id="retryAnalysis">Voltar à cotação</button></div>':'')+
- (edit&&!r.returnToAnalysis&&r.quotes.length?'<form id="form">'+field('Fornecedor indicado','<select name="picked" required>'+r.quotes.map(q=>'<option value="'+q.vendor+'" '+(q.vendor===(r.picked||cheapest?.vendor)?'selected':'')+'>'+esc(vendor(q.vendor)?.name||'Fornecedor não localizado')+'</option>').join('')+'</select>')+field('Valor orçado do fornecedor selecionado','<output id="indicatedQuoteValue"></output>')+field('Justificativa da escolha','<textarea name="choice" required>'+esc(r.choice)+'</textarea>')+'<button class="primary">Salvar fornecedor indicado</button><p id="quoteSubmitError" role="alert"></p></form>':'')+
+
  (picked&&!edit&&r.choice?'<p><strong>Justificativa</strong> · '+esc(r.choice)+'</p>':'')+
  quoteCards(r,edit,review,cheapest,attachmentLink)+budgetInfo(r)+
- (review?'<form id="form">'+(picked&&validation(picked.vendor,r.category)!=='Validado'?'<p class="alert">Aprovação bloqueada até validar o fornecedor indicado nesta categoria.</p>':'')+field('Parecer da decisão','<textarea name="decision" required></textarea>')+field('Ressalvas (opcional)','<textarea name="caveat"></textarea>')+'<div class="actions"><button class="primary" value="approved">Aprovar e gerar OC</button><button value="fix">Devolver para ajustes</button></div><p id="error" role="alert"></p></form>':'')+
+ (review?'<form id="form">'+field('Parecer da decisão','<textarea name="decision" required></textarea>')+field('Ressalvas (opcional)','<textarea name="caveat"></textarea>')+'<div class="actions"><button class="primary" value="approved">Aprovar e gerar OC</button><button value="fix">Devolver para ajustes</button></div><p id="error" role="alert"></p></form>':'')+
  (r.status==='ordered'?deliveryPanel(r):'')+
  (['approved','ordered'].includes(r.status)?'<form id="form">'+field(r.status==='approved'?'Referência da compra realizada':'Referência do recebimento','<input name="ref" required>')+'<button class="primary">'+(r.status==='approved'?'Registrar compra':'Confirmar recebimento')+'</button></form>':'')+
  marketActualSummary(r)+(fiscalAllowed(r)?fiscalPanel(r):'')+
@@ -1247,24 +1227,17 @@ function details(r){
  if(r.status==='ordered')$('deliveryUpdate').onclick=()=>deliveryForm(r);
  document.querySelectorAll('[data-validate]').forEach(b=>b.onclick=()=>validateForm(vendor(b.dataset.validate),r));
  document.querySelectorAll('[data-quote]').forEach(b=>b.onclick=()=>quoteForm(r,r.quotes.find(q=>q.vendor===Number(b.dataset.quote))));
- if($('indicatedQuoteValue')){
-  const select=$('form').elements.picked;
-  const show=()=>{
-   const quote=r.quotes.find(q=>q.vendor===Number(select.value));
-   $('indicatedQuoteValue').textContent=quote?cash(quote.price):'—';
-  };
-  select.onchange=show;show();
- }
- if(edit){$('editRequest').onclick=()=>requestForm(r);
- if($('form'))submit(f=>{if(!editable(r)||!f.get('choice').trim())return;
- const quote=r.quotes.find(q=>q.vendor===Number(f.get('picked')));
- if(!quote)return;
- if(vendor(quote.vendor)?.deleted){$('quoteSubmitError').textContent='Selecione uma cotação de fornecedor ativo.';return}
- if(r.market&&!quote.wholesale){$('quoteSubmitError').textContent='Confira a compra em atacado e a condição do cartão.';return}
- r.picked=quote.vendor;r.choice=f.get('choice').trim();
- log(r,'Salvou indicação de '+vendor(quote.vendor).name+' para a revisão do orçamento.');
- save();details(r);note('Fornecedor indicado. Submeta a compra pelo detalhe da solicitação após a revisão.');});
- }
+ if(edit)$('editRequest').onclick=()=>requestForm(r);
+ document.querySelectorAll('[data-pick-quote]').forEach(button=>button.onclick=()=>{
+  if(!(editable(r)&&!r.returnToAnalysis||admin()&&r.status==='review')||!visible().includes(r))return;
+  const quote=r.quotes.find(q=>String(q.vendor)===button.dataset.pickQuote);
+  const supplier=vendor(quote?.vendor);
+  if(!supplier||supplier.deleted)return;
+  r.picked=quote.vendor;r.choice='';
+  log(r,'Indicou '+supplier.name+' para o item.');
+  save();details(r);
+  void confirmWorkflowSave(state=>state?.requests?.some(item=>item.id===r.id&&item.picked===quote.vendor),'Fornecedor indicado salvo: '+supplier.name+'.');
+ });
  if(review)$('form').onsubmit=e=>{e.preventDefault();if(!admin()||r.status!=='review')return;
  const f=new FormData(e.target),decision=e.submitter?.value,reason=f.get('decision').trim();
  if(!reason||!['approved','fix','denied'].includes(decision))return;
@@ -1604,7 +1577,7 @@ function quoteValueSummary(r,includeEstimate=true){
 function paymentLabel(q){
  return [q.method,q.payment,q.authorization?'Autorização '+q.authorization:''].filter(Boolean).join(' · ');
 }
-function approvalIssue(r){
+function approvalAdvisory(r){
  if(r.status!=='review'||r.orderId)return 'O item precisa estar aguardando aprovação.';
 
  const quote=selectedQuote(r);
@@ -1614,13 +1587,17 @@ function approvalIssue(r){
  if(r.quotes.length<required(r))return 'Complete as '+required(r)+' cotação(ões) na etapa de orçamento.';
  return '';
 }
+function approvalIssue(r){
+ if(r.status!=='review'||r.orderId)return 'O item precisa estar aguardando aprovação.';
+ return issuanceIssue(selectedQuote(r))?'Abra Orçamentos do item e indique um fornecedor com valor total válido.':'';
+}
 function approvalPanel(items,reviews){
  const entire=items.every(r=>r.status==='review'||r.approval);
  return '<section><h3>Aprovação e ordem de compra</h3><p class="muted">Selecione um ou mais itens ou aprove a solicitação integralmente. Cada fornecedor terá sua própria ordem para os itens aprovados nesta decisão.</p>'+
  '<form id="batchApproval">'+reviews.map(r=>{
- const quote=selectedQuote(r),issue=approvalIssue(r);
+ const quote=selectedQuote(r),issue=approvalIssue(r),advisory=approvalAdvisory(r);
  return '<p><label><input type="checkbox" name="line" value="'+r.id+'" '+(issue?'disabled':'')+'> '+esc(r.title)+' · '+esc(vendor(quote?.vendor)?.name||'Fornecedor pendente')+' · '+(quote?cash(quote.price):'Valor pendente')+'</label>'+
- (issue?'<br><small>'+esc(issue)+'</small>':'')+'</p>';
+ (issue||advisory?'<br><small>'+esc(issue||advisory)+'</small>':'')+'</p>';
  }).join('')+field('Parecer da aprovação','<textarea name="reason" required></textarea>')+field('Ressalvas para os itens selecionados (opcional)','<textarea name="caveat"></textarea>')+
  '<div class="actions"><button class="primary" value="selected">Aprovar itens e gerar ordem</button><button value="all" '+(entire?'':'disabled')+'>Aprovar todos e gerar ordens</button><button value="fix">Devolver para ajustes</button></div>'+
  (entire?'':'<p class="muted">A aprovação integral fica disponível quando todos os itens estiverem em aprovação ou já aprovados.</p>')+'<p id="batchApprovalError" role="alert"></p></form></section>';
@@ -1690,11 +1667,11 @@ function approveItems(items,reason,reopen,errorId,caveat='',orderData=null){
   if(issue){error(r.title+' · '+issue);return}
  }
  const issue=budgetCheck(items,r=>toCents(orderQuote(r).price));
- if(issue&&!waive){error(issue);return}
+ if(issue&&!waive&&!confirm(issue+'\n\nConfirma a aprovação mesmo assim?'))return;
  const waived=waive?Object.fromEntries(items.map(r=>[r.id,[...new Set([
   r.status==='review'?'':'Envio prévio para análise e confirmação da negociação',
   quoteReadiness({...r,status:'quote',returnToAnalysis:false}),
-  approvalIssue({...r,status:'review'}),
+  approvalAdvisory({...r,status:'review'}),
   issue
  ].filter(Boolean))]])):null;
  if(waive&&!confirm('Autoriza emitir a ordem com dispensa dos requisitos abaixo?\n\n'+
