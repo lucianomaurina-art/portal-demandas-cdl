@@ -12,6 +12,7 @@
 nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow-wrap:anywhere}
 .demand-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
 .demand-facts dt{font-weight:700}.demand-facts dd{margin:4px 0 0;overflow-wrap:anywhere}
+.board-mobile-hint{display:none}
 @media(max-width:900px){
  main{padding:22px 16px}
  nav{overflow-x:auto;flex-wrap:nowrap;padding-bottom:8px}
@@ -22,7 +23,22 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
  header{padding:12px 14px}
  main{padding:16px 12px}
  .grid{grid-template-columns:minmax(0,1fr)}
- .board{grid-auto-columns:minmax(0,84%);gap:8px}
+ .board{grid-auto-columns:100%;gap:10px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;cursor:auto;align-items:start}
+ .board .lane{min-width:0;cursor:auto;padding:12px}
+ .board .card{overflow-wrap:anywhere}
+ .board .card button{margin-top:6px}
+ .board-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:8px}
+ .board-toolbar h2{margin-bottom:0}
+ .board-toolbar label{display:grid;gap:4px}
+ .board-toolbar select{width:100%}
+ .board-desktop-hint{display:none}
+ .board-mobile-hint{display:block}
+ .purchase-batch-table table,.purchase-batch-table tbody,.purchase-batch-table tr,.purchase-batch-table td{display:block}
+ .purchase-batch-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .purchase-batch-table tr{border:1px solid #dae4ee;border-radius:12px;margin-bottom:10px;padding:10px}
+ .purchase-batch-table td{padding:5px 0;border:0;overflow-wrap:anywhere}
+ .purchase-batch-table td[data-label]::before{content:attr(data-label) " · ";font-weight:650}
+ .purchase-batch-table td:last-child button{margin:4px 4px 0 0}
  dialog,.itemsDialog{width:calc(100% - 20px);max-height:calc(100% - 20px);padding:14px}
  dialog .row{flex-wrap:wrap}
  button,select,input,textarea{min-height:44px;font-size:16px}
@@ -255,7 +271,7 @@ function openBoardPurchaseProgress(id,target){
 }
 function renderBoard(){
  const groups=batches();
- $('view').innerHTML=draftList()+'<div class="row spread"><h2>Acompanhamento</h2><label>Coluna <select id="filter"><option value="">Todas</option>'+lanes.map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div><p class="muted">Arraste o fundo do quadro para navegar. Arraste um cartão para abrir a ação da etapa.</p><div class="board">'+lanes.filter(([stage])=>!filter||filter===stage).map(([stage,label])=>{
+ $('view').innerHTML=draftList()+'<div class="row spread board-toolbar"><h2>Acompanhamento</h2><label>Etapa <select id="filter"><option value="">Todas</option>'+lanes.map(([k,v])=>'<option value="'+k+'" '+(filter===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label></div><p class="muted board-desktop-hint">Arraste o fundo do quadro para navegar. Arraste um cartão para abrir a ação da etapa.</p><p class="muted board-mobile-hint">Deslize para os lados ou escolha uma etapa acima.</p><div class="board">'+lanes.filter(([stage])=>!filter||filter===stage).map(([stage,label])=>{
   const cards=groups.filter(items=>boardStage(items)===stage);
   return '<div class="lane" data-lane="'+stage+'"><h3>'+label+' · '+cards.length+'</h3>'+cards.map(items=>'<div class="card" draggable="true" data-drag-batch="'+batchId(items[0])+'"><small>'+protocol(batchId(items[0]))+'</small><h3>'+esc(batchTitle(items))+'</h3><p class="muted">'+esc(batchSummary(items))+'</p>'+
    '<button data-batch="'+batchId(items[0])+'">Abrir solicitação</button>'+boardPurchaseActions(items)+
@@ -499,7 +515,7 @@ function batchDetails(id){
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(reviews.length?'<div class="actions"><button id="batchQuoteReport">Emitir relatório de orçamentos</button>'+ (admin()?'<button class="primary" id="goToPurchaseApproval">Aprovar e gerar ordem de compra</button>':'')+'</div>':'')+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr data-request-line="'+r.id+'"><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(reviews.length?'<div class="actions"><button id="batchQuoteReport">Emitir relatório de orçamentos</button>'+ (admin()?'<button class="primary" id="goToPurchaseApproval">Aprovar e gerar ordem de compra</button>':'')+'</div>':'')+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll purchase-batch-table"><table role="table"><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr data-request-line="'+r.id+'"><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td data-label="Centro">'+esc(r.center)+'</td><td data-label="Data necessária">'+dateLabel(r.need)+'</td><td data-label="Estimado">'+estimateLabel(r)+'</td><td data-label="Orçado">'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td data-label="Fornecedor indicado">'+esc(indicatedSupplier(r))+'</td><td data-label="Etapa"><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+(canWaive()&&items.some(waivableItem)?'<div class="actions"><button type="button" id="waivePurchase">Dispensar requisitos e gerar ordem de compra</button></div>':'')+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
  if($('goToPurchaseApproval'))$('goToPurchaseApproval').onclick=()=>$('batchApproval').scrollIntoView({block:'start'});
