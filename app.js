@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=submissao-pendencias-v5';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=cadastro-insumos-v1';
 }
 
 function closePurchasePrototype() {
