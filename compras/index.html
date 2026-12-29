@@ -786,9 +786,9 @@ function quoteSubmissionPanel(items){
  const issues=pending.map(r=>({r,issue:quoteReadiness(r)})).filter(x=>x.issue);
  return '<section><h3>Submissão para análise</h3>'+
  (issues.length?'<ul>'+issues.map(({r,issue})=>'<li>'+esc(r.title)+' · '+esc(issue)+'</li>').join('')+'</ul>':'<p>Os itens pendentes têm cotações anexadas e fornecedor indicado.</p>')+
- '<form id="submitBudgetReview"><label><input type="checkbox" name="confirmed" required> Confirmei a revisão das cotações e concluí a negociação.</label>'+
+ '<form id="submitBudgetReview"><label><input type="checkbox" name="confirmed"> Confirmei a revisão das cotações e concluí a negociação.</label>'+
  field('Resultado da negociação (opcional)','<textarea name="negotiation" maxlength="600"></textarea>')+
- '<div class="actions"><button class="primary" '+(issues.length?'disabled':'')+'>Submeter solicitação orçada para análise</button></div><p id="budgetReviewError" role="alert"></p></form></section>';
+ '<div class="actions"><button type="submit" class="primary">Submeter solicitação orçada para análise</button></div><p id="budgetReviewError" role="alert"></p></form></section>';
 }
 async function confirmWorkflowSave(check,success){
  if(!portalProfile){note(success);return;}
@@ -799,34 +799,60 @@ async function confirmWorkflowSave(check,success){
 function wireQuoteSubmission(id){
  const form=$('submitBudgetReview');
  if(!form)return;
- form.onsubmit=e=>{
-  e.preventDefault();
-  const f=new FormData(e.target),group=batches().find(items=>batchId(items[0])===id);
-  if(!group||!f.has('confirmed'))return;
-  const pending=quoteSubmissionItems(group);
-  if(!pending.length)return;
-  const error=message=>{$('budgetReviewError').textContent=message};
-  for(const r of pending){
-   const issue=quoteReadiness(r);
-   if(issue){error(r.title+' · '+issue);return}
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const button=form.querySelector('button[type="submit"]');
+  if(button.disabled)return;
+  const feedback=form.querySelector('#budgetReviewError');
+  const show=message=>{feedback.textContent=message;feedback.scrollIntoView({block:'nearest'});};
+  const group=batches().find(items=>batchId(items[0])===id);
+  const pending=group?quoteSubmissionItems(group):[];
+  if(!pending.length){show('Não há itens em cotação para submeter. Atualize a solicitação.');return;}
+  const issues=pending.map(item=>[item,quoteReadiness(item)]).filter(([,issue])=>issue);
+  if(issues.length){show(issues.map(([item,issue])=>item.title+' · '+issue).join(' | '));return;}
+  const data=new FormData(form);
+  if(!data.has('confirmed')){show('Marque a confirmação de revisão das cotações para enviar.');return;}
+  const issue=budgetCheck(pending,item=>toCents(selectedQuote(item).price));
+  if(issue){show(issue);return;}
+  button.disabled=true;
+  show('Enviando para análise…');
+  const negotiation=String(data.get('negotiation')||'').trim();
+  const previous=pending.map(item=>({item,status:item.status}));
+  const restore=()=>{
+   for(const entry of previous){
+    const current=db.requests.find(item=>item.id===entry.item.id);
+    if(current?.status==='review'&&current.log[0]===entry.submissionLog){
+     current.status=entry.status;
+     current.log=current.log.slice(1);
+    }
+   }
+  };
+  for(const entry of previous){
+   entry.item.status='review';
+   log(entry.item,'Submeteu a solicitação orçada para análise.'+(negotiation?' · '+negotiation:''));
+   entry.submissionLog=entry.item.log[0];
   }
-  const issue=budgetCheck(pending,r=>toCents(selectedQuote(r).price));
-  if(issue){error(issue);return}
-  const negotiation=f.get('negotiation').trim();
-  const before=pending.map(r=>r.status);
-  for(const r of pending){
-   r.status='review';
-   log(r,'Submeteu a solicitação orçada para análise após revisão e negociação.'+(negotiation?' · '+negotiation:''));
+  try{
+   if(portalProfile){
+    queueCloudSave();
+    clearTimeout(cloudSaveTimer);
+    await flushCloudSave();
+    if(!previous.every(({item})=>cloudBase?.requests.some(saved=>saved.id===item.id&&saved.status==='review'))){
+     throw new Error('O banco não confirmou o envio.');
+    }
+    try{storeLocal();}catch{}
+   }else storeLocal();
+  }catch(error){
+   restore();
+   if(form.isConnected)show('Envio não confirmado. '+error.message+' Tente novamente.');
+   else note('Envio para análise não confirmado. '+error.message);
+   button.disabled=false;
+   return;
   }
-  try{storeLocal();queueCloudSave();}catch{
-   pending.forEach((r,i)=>{r.status=before[i];r.log.shift();});
-   error('Não foi possível salvar a submissão. Tente novamente.');return;
-  }
-  const submittedIds=pending.map(item=>item.id);
   filter='';
-  render();batchDetails(id);
-  void confirmWorkflowSave(state=>submittedIds.every(id=>state?.requests.some(item=>item.id===id&&item.status==='review')),
-   protocol(id)+' submetida para análise.');
+  render();
+  if(form.isConnected)batchDetails(id);
+  note(protocol(id)+' submetida para análise.');
  };
 }
 
