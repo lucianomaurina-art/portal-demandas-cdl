@@ -40,6 +40,8 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 .waiver-choice{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 10px;cursor:pointer}
 .waiver-choice input{width:20px;height:20px;margin:0;flex:none;cursor:pointer;accent-color:#0759a9}
 .catalog-results{display:grid;gap:4px;max-height:220px;overflow:auto}.catalog-results button{text-align:left}
+.order-signature{margin:24px auto 8px;width:min(100%,360px);text-align:center;break-inside:avoid;page-break-inside:avoid}
+.order-signature-space{min-height:20mm;border-bottom:1px solid #172740;margin-bottom:8px}
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
@@ -1510,13 +1512,9 @@ function ordersFor(items){
 }
 function orderLinks(items){
  const orders=ordersFor(items);
- return orders.length?'<div class="actions">'+orders.map(o=>'<button type="button" data-order="'+o.id+'">'+orderCode(o.id)+' · '+esc(o.supplier)+'</button> <button type="button" data-order-pdf="'+o.id+'">Emitir '+orderCode(o.id)+' em PDF</button>').join('')+'</div>':'';
+ return orders.length?'<div class="actions">'+orders.map(o=>'<button type="button" data-order="'+o.id+'">'+orderCode(o.id)+' · '+esc(o.supplier)+'</button>').join('')+'</div>':'';
 }
 function wireOrders(){
- document.querySelectorAll('[data-order-pdf]').forEach(button=>button.onclick=()=>{
-  const order=ordersFor(visible()).find(o=>o.id===Number(button.dataset.orderPdf));
-  if(order)openPurchaseOrderPdf(order,()=>batchDetails(order.batch));
- });
  document.querySelectorAll('[data-order]').forEach(button=>button.onclick=()=>orderDetails(Number(button.dataset.order)));
 }
 function renderOrders(){
@@ -1526,11 +1524,12 @@ function renderOrders(){
  '</tbody></table></div>'+(orders.length?'':'<p>As ordens aparecem aqui assim que os itens são aprovados.</p>')+'</section>';
  wireOrders();
 }
+const orderIssueDate=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
 function purchaseOrderDocument(o){
  const supplier=o.supplierDetails??vendor(o.vendorId)??{};
  const address=[supplier.address,supplier.city].filter(Boolean).join(' · ');
  const contact=[supplier.contact,supplier.email,supplier.phone].filter(Boolean).join(' · ');
- return '<p>Solicitação '+esc(protocol(o.batch))+' · Aprovação em '+esc(o.date||'—')+' por '+esc(o.actor||'—')+'</p>'+
+ return '<p><strong>Data de emissão</strong> · '+orderIssueDate()+'</p><p>Solicitação '+esc(protocol(o.batch))+' · Aprovação em '+esc(o.date||'—')+' por '+esc(o.actor||'—')+'</p>'+
   '<div class="grid"><div><h3>Compradora</h3><p><strong>Câmara de Dirigentes Lojistas de Novo Hamburgo</strong><br>'+
   'CNPJ 91.682.468/0001-69<br>Rua Domingos de Almeida, 708, Centro · Novo Hamburgo/RS · CEP 93510-100<br>'+
   '(51) 3582-3535 · contato@cdl-nh.com.br</p></div>'+
@@ -1543,7 +1542,9 @@ function purchaseOrderDocument(o){
    '<td>'+esc(line.payment||'Não informado')+'</td><td>'+cash(line.cents/100)+'</td></tr>').join('')+
   '</tbody></table><p><strong>Total da ordem · '+cash(o.total/100)+'</strong></p>'+
   (o.caveat?'<p><strong>Ressalvas</strong> · '+esc(o.caveat)+'</p>':'')+
-  (o.signedDocumentUrl?'<p>Documento assinado vinculado</p>':'');
+  (o.signedDocumentUrl?'<p>Documento assinado vinculado</p>':'')+
+  '<div class="order-signature"><strong>Assinatura digital</strong><div class="order-signature-space"></div>'+
+  '<strong>Luciano de Oliveira Maurina</strong><br>Gestor Executivo CDL</div>';
 }
 function openPurchaseOrderPdf(o,back){
  if(portalProfile&&!cloudBase?.orders?.some(saved=>saved.id===o.id&&saved.batch===o.batch)){
