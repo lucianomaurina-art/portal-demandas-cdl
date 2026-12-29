@@ -49,6 +49,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 <div id="notice" role="status"></div><div id="view"></div><footer>Protótipo com dados fictícios. As alterações ficam no navegador. Use somente dados de teste.</footer></main>
 <dialog id="modal"><div class="row spread"><h2 id="modalTitle"></h2><button id="close" aria-label="Fechar">Fechar</button></div><div id="body"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
 <script src="../assistant/forms.js?v=20261229-forms"></script>
 <script>
 const centers={Serviço:['SPC Brasil','Certificação Digital','Locação de Salas e Espaços','Eventos'],Apoio:['Financeiro','Marketing','Governança','Infraestrutura','TI']};
@@ -1525,36 +1526,78 @@ function renderOrders(){
  wireOrders();
 }
 const orderIssueDate=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date());
-function purchaseOrderDocument(o){
- const supplier=o.supplierDetails??vendor(o.vendorId)??{};
- const address=[supplier.address,supplier.city].filter(Boolean).join(' · ');
- const contact=[supplier.contact,supplier.email,supplier.phone].filter(Boolean).join(' · ');
- return '<p><strong>Data de emissão</strong> · '+orderIssueDate()+'</p><p>Solicitação '+esc(protocol(o.batch))+' · Aprovação em '+esc(o.date||'—')+' por '+esc(o.actor||'—')+'</p>'+
-  '<div class="grid"><div><h3>Compradora</h3><p><strong>Câmara de Dirigentes Lojistas de Novo Hamburgo</strong><br>'+
-  'CNPJ 91.682.468/0001-69<br>Rua Domingos de Almeida, 708, Centro · Novo Hamburgo/RS · CEP 93510-100<br>'+
-  '(51) 3582-3535 · contato@cdl-nh.com.br</p></div>'+
-  '<div><h3>Fornecedor</h3><p><strong>'+esc(o.supplier)+'</strong><br>CNPJ / identificação '+esc(supplier.doc||'Não informado')+
-  (address?'<br>'+esc(address):'')+(contact?'<br>'+esc(contact):'')+'</p></div></div>'+
-  '<h3>Itens da ordem</h3><table><thead><tr><th>Descrição</th><th>Quantidade</th><th>Data necessária e prazo</th><th>Pagamento</th><th>Valor total</th></tr></thead><tbody>'+
-  o.items.map(line=>'<tr><td><strong>'+esc(line.title)+'</strong>'+
-   (line.specifications?'<br>'+esc(line.specifications):'')+(line.reference?'<br>Proposta '+esc(line.reference):'')+'</td>'+
-   '<td>'+esc(line.qty)+' '+esc(line.unit)+'</td><td>'+dateLabel(line.need)+(line.days!=null?'<br>'+esc(line.days)+' dias':'')+'</td>'+
-   '<td>'+esc(line.payment||'Não informado')+'</td><td>'+cash(line.cents/100)+'</td></tr>').join('')+
-  '</tbody></table><p><strong>Total da ordem · '+cash(o.total/100)+'</strong></p>'+
-  (o.caveat?'<p><strong>Ressalvas</strong> · '+esc(o.caveat)+'</p>':'')+
-  (o.signedDocumentUrl?'<p>Documento assinado vinculado</p>':'')+
-  '<div class="order-signature"><strong>Assinatura digital</strong><div class="order-signature-space"></div>'+
-  '<strong>Luciano de Oliveira Maurina</strong><br>Gestor Executivo CDL</div>';
-}
-function openPurchaseOrderPdf(o,back){
- if(portalProfile&&!cloudBase?.orders?.some(saved=>saved.id===o.id&&saved.batch===o.batch)){
-  note('Aguarde a confirmação da gravação antes de emitir a ordem.');
-  return;
+function createPurchaseOrderPdf(order, Pdf){
+ const pdf=new Pdf({format:'a4',unit:'mm'});
+ const supplier=order.supplierDetails??vendor(order.vendorId)??{};
+ const margin=19, width=172, bottom=275;
+ let y=22;
+ const nextPage=()=>{pdf.addPage();y=22;};
+ const line=(value,bold=false,size=10)=>{
+  pdf.setFont('helvetica',bold?'bold':'normal');
+  pdf.setFontSize(size);
+  const height=size*.45;
+  for(const text of pdf.splitTextToSize(String(value),width)){
+   if(y>bottom)nextPage();
+   pdf.text(text,margin,y);y+=height;
+  }
+ };
+ const gap=()=>{y+=4;};
+ line('Ordem de compra '+orderCode(order.id),true,19);
+ line('Data de emissão: '+orderIssueDate(),true);
+ line('Solicitação '+protocol(order.batch)+' | Aprovação: '+(order.date||'—')+' | '+(order.actor||'—'));
+ gap();
+ line('Compradora',true,12);
+ line('Câmara de Dirigentes Lojistas de Novo Hamburgo');
+ line('CNPJ 91.682.468/0001-69');
+ line('Rua Domingos de Almeida, 708, Centro | Novo Hamburgo/RS | CEP 93510-100');
+ line('(51) 3582-3535 | contato@cdl-nh.com.br');
+ gap();
+ line('Fornecedor',true,12);
+ line(order.supplier);
+ line('CNPJ / identificação: '+(supplier.doc||'Não informado'));
+ for(const value of [[supplier.address,supplier.city],[supplier.contact,supplier.email,supplier.phone]]){
+  const text=value.filter(Boolean).join(' | ');
+  if(text)line(text);
  }
- open('Ordem de compra · '+orderCode(o.id),'<div class="actions"><button class="primary" id="saveOrderPdf">Imprimir ou salvar em PDF</button>'+
-  '<button id="backOrderPdf">Voltar</button></div>'+purchaseOrderDocument(o),true);
- $('saveOrderPdf').onclick=()=>window.print();
- $('backOrderPdf').onclick=back;
+ gap();
+ line('Itens da ordem',true,12);
+ order.items.forEach((item,index)=>{
+  if(y+24>bottom)nextPage();
+  line((index+1)+'. '+item.title,true);
+  line('Quantidade: '+item.qty+' '+item.unit+' | Valor total: '+cash(item.cents/100));
+  line('Data necessária: '+dateLabel(item.need)+(item.days!=null?' | Prazo: '+item.days+' dias':''));
+  line('Pagamento: '+(item.payment||'Não informado'));
+  if(item.specifications)line(item.specifications);
+  if(item.reference)line('Proposta: '+item.reference);
+  gap();
+ });
+ line('Total da ordem: '+cash(order.total/100),true,12);
+ if(order.caveat)line('Ressalvas: '+order.caveat);
+ if(y+54>bottom)nextPage();
+ y+=9;
+ line('Assinatura digital',true,12);
+ y+=23;
+ pdf.line(margin,y,margin+86,y);
+ y+=6;
+ line('Luciano de Oliveira Maurina',true);
+ line('Gestor Executivo CDL');
+ return pdf;
+}
+function downloadPurchaseOrder(order,error){
+ try{
+  if(portalProfile&&!cloudBase?.orders?.some(saved=>saved.id===order.id&&saved.batch===order.batch))
+   throw new Error('A gravação desta ordem ainda não foi confirmada.');
+  const Pdf=window.jspdf?.jsPDF;
+  if(!Pdf)throw new Error('O gerador de PDF não carregou. Atualize o portal e tente novamente.');
+  createPurchaseOrderPdf(order,Pdf).save(orderCode(order.id)+'.pdf');
+ }catch(problem){error.textContent=problem.message;}
+}
+function showApprovedOrderDownloads(orders,back){
+ open('Ordens de compra geradas','<p>Baixe o PDF de cada ordem para assinar digitalmente.</p>'+
+  orders.map((order,index)=>'<p><button class="primary" type="button" data-download-approved="'+index+'">Baixar '+orderCode(order.id)+' em PDF · '+esc(order.supplier)+'</button></p>').join('')+
+  '<p id="orderDownloadError" role="alert"></p><button type="button" id="backApprovedOrders">Voltar à solicitação</button>');
+ document.querySelectorAll('[data-download-approved]').forEach(button=>button.onclick=()=>downloadPurchaseOrder(orders[Number(button.dataset.downloadApproved)],$('orderDownloadError')));
+ $('backApprovedOrders').onclick=back;
 }
 function orderDetails(id){
  const o=ordersFor(visible()).find(order=>order.id===id);
@@ -1571,10 +1614,10 @@ function orderDetails(id){
  (o.signedDocumentUrl?' · '+driveDocumentLink(o.signedDocumentUrl,'Abrir ordem assinada no Drive'):'')+'</p>'+
  (admin()?'<button id="attachSignedOrder">Vincular ordem assinada</button>':'')+
  '<h3>Documentos fiscais da ordem</h3>'+orderFiscal(items.filter(r=>r.orderId===id))+
- '<div class="actions">'+(orderItems.some(marketActualAllowed)?'<button id="orderMarketActual" class="primary">Lançar valores da compra de mercado</button>':'')+'<button id="orderPrint">Emitir ordem em PDF</button>'+
+ '<div class="actions">'+(orderItems.some(marketActualAllowed)?'<button id="orderMarketActual" class="primary">Lançar valores da compra de mercado</button>':'')+'<button id="orderPrint">Baixar ordem em PDF</button><p id="orderDownloadError" role="alert"></p>'+
  '<button id="orderBatch">Voltar à solicitação</button>'+inactiveButton('ordem de compra')+'</div>',true);
  wireInactive('order',id);
- $('orderPrint').onclick=()=>openPurchaseOrderPdf(o,()=>orderDetails(id));
+ $('orderPrint').onclick=()=>downloadPurchaseOrder(o,$('orderDownloadError'));
  if($('orderMarketActual'))$('orderMarketActual').onclick=()=>marketActualForm(orderItems,()=>orderDetails(id));
  if($('attachSignedOrder'))$('attachSignedOrder').onclick=()=>signedOrderForm(o);
  document.querySelectorAll('[data-order-fiscal]').forEach(b=>b.onclick=()=>{
@@ -1763,11 +1806,21 @@ function approveItems(items,reason,reopen,errorId,caveat='',orderData=null){
  }
  const createdOrders=orders.slice(0,index).reverse();
  filter='';
- render();reopen();
- void confirmWorkflowSave(state=>createdOrders.every(order=>
-  state?.orders?.some(saved=>saved.id===order.id&&saved.batch===order.batch&&saved.vendorId===order.vendorId)&&
-  order.items.every(line=>state.requests.some(item=>item.id===line.id&&item.orderId===order.id))),
-  'Ordens geradas · '+createdOrders.map(order=>orderCode(order.id)).join(', ')+'.');
+ render();
+ const approvalDialog=$('modal');
+ const approvalContent=$('body').firstElementChild;
+ const confirmed=()=>createdOrders.every(order=>
+  cloudBase?.orders?.some(saved=>saved.id===order.id&&saved.batch===order.batch&&saved.vendorId===order.vendorId)&&
+  order.items.every(line=>cloudBase.requests.some(item=>item.id===line.id&&item.orderId===order.id)));
+ void (async()=>{
+  if(portalProfile)await flushCloudSave();
+  if(portalProfile&&!confirmed()){
+   note('A gravação da aprovação ainda não foi confirmada. Confira a solicitação antes de tentar novamente.');
+   return;
+  }
+  if(approvalDialog.open&&$('body').firstElementChild===approvalContent)showApprovedOrderDownloads(createdOrders,reopen);
+  else note('Ordens geradas. Os PDFs estão disponíveis em Ordens de compra.');
+ })();
 }
 
 
