@@ -1,14 +1,14 @@
 # Assistente CDL
 
-O botão Assistente CDL está no portal e no OBZ. O widget é compartilhado pelo endereço do portal; cada página fornece um adaptador para sua sessão e seus formulários.
+O botão Assistente CDL está no portal e no OBZ. A conversa abre em um painel lateral no computador e em um painel inferior em telas menores, mantendo o formulário acessível. O widget é compartilhado pelo endereço do portal; cada página fornece um adaptador para sua sessão e seus formulários.
 
 ## Funções
 
 - Como usar: orientação local sem custo de API. Com sessão e chave disponíveis, respostas contextualizadas pelo manual do portal.
 - Consultar e analisar: consulta ao Supabase sob o JWT do próprio usuário, fontes verificadas e resumos calculados no servidor. Sem chave, apresenta os resumos diretos.
-- Criar ou preparar: proposta de demanda, ideia ou compra para revisão no formulário existente. No OBZ, prepara justificativa e alternativa de uma rubrica selecionada. Não aprova, não grava registros operacionais e não altera metas ou valores automaticamente.
+- Criar ou preparar: abre o formulário existente e preenche diretamente os campos. Mensagens seguintes corrigem apenas os campos solicitados. O histórico curto da conversa e os valores atuais do formulário são enviados para contextualizar cada ajuste. No OBZ, prepara justificativa e alternativa de uma rubrica selecionada. Não aprova, não grava registros operacionais e não altera metas ou valores automaticamente.
 
-A gravação ocorre no envio/salvamento do formulário normal. Os registros de uso em portal_assistant_runs guardam usuário, pergunta, proposta, fontes, modelo, tokens e abertura no formulário. O horário de abertura não equivale a comprovação de salvamento. Os módulos mantêm seus fluxos e históricos de gravação.
+A gravação ocorre no envio/salvamento do formulário normal. O assistente nunca chama requestSubmit, submit ou clique de envio. O botão Conferir e finalizar direciona para os campos pendentes ou para o botão de envio do módulo. Campos preparados pela IA ficam destacados; alterações manuais feitas durante uma resposta são preservadas. A conversa permanece ao minimizar e é limpa ao encerrar a sessão ou finalizar o formulário. Nova tarefa limpa a conversa e mantém os campos existentes. Os registros de uso em portal_assistant_runs guardam usuário, pergunta, proposta, fontes, modelo, tokens e abertura no formulário. O horário de abertura não equivale a comprovação de salvamento. Os módulos mantêm seus fluxos e históricos de gravação.
 
 ## Dados e limites
 
@@ -28,8 +28,10 @@ A Edge Function valida JWT e perfil ativo internamente; verify_jwt fica false pa
 
 ## Verificação
 
-- node --test tests/*.test.mjs
+- node --test tests/*.test.mjs (inclui correção incremental, preservação de edição manual e filtragem do histórico)
 - npx deno test --allow-read --allow-write --allow-env tests/assistant-edge.test.ts
 - Conferir o widget no portal e no OBZ, incluindo descarte, revisão no formulário e encerramento de sessão.
 
 Os testes da Edge Function usam um banco e um provedor simulados e não consomem créditos nem criam registros operacionais. Os testes SQL de permissão e cota devem ser feitos em transação com rollback.
+
+No módulo de compras, o assistente preenche o cabeçalho e o primeiro item. Para pedidos com vários itens, deve indicar a necessidade de completar os demais no formulário. A seleção de responsável de uma demanda usa a lista de responsáveis ativos e valida a correspondência com o setor.

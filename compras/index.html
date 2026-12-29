@@ -39,6 +39,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 <div id="notice" role="status"></div><div id="view"></div><footer>Protótipo com dados fictícios. As alterações ficam no navegador. Use somente dados de teste.</footer></main>
 <dialog id="modal"><div class="row spread"><h2 id="modalTitle"></h2><button id="close" aria-label="Fechar">Fechar</button></div><div id="body"></div></dialog>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="../assistant/forms.js?v=20261228-2"></script>
 <script>
 const centers={Serviço:['SPC Brasil','Certificação Digital','Locação de Salas e Espaços','Eventos'],Apoio:['Financeiro','Marketing','Governança','Infraestrutura','TI']};
 const categories=['Materiais e suprimentos','Equipamentos e tecnologia','Serviços terceirizados','Eventos e comunicação'];
@@ -427,6 +428,7 @@ function batchForm(draft){
  '<p id="purchaseRouteInfo" class="route-guidance">Informe o valor estimado disponível. Ele será confirmado ou atualizado nas cotações.</p>'+
  '<div class="scroll"><table class="itemTable"><thead><tr><th>Descrição do item'+help('Descreva claramente o bem, material ou serviço, incluindo medidas e especificações importantes.')+'</th><th>Qtd.'+help('Informe a quantidade necessária.')+'</th><th>Unidade'+help('Escolha como a quantidade será medida: unidade, kit, serviço por hora, diária e outras opções.')+'</th><th>Data necessária'+help('Data em que o item ou serviço precisa estar disponível ou concluído.')+'</th><th>Centro de serviço ou apoio'+help('Área da CDL que utilizará ou será beneficiada pela aquisição.')+'</th><th>Rubrica aprovada (opcional)'+help('Vincule ao OBZ quando houver rubrica publicada. Se ainda não houver, deixe em branco.')+'</th><th>Valor estimado total (R$)'+help('Estimativa inicial do valor total deste item ou serviço. O valor definitivo será registrado na cotação.')+'</th><th>Fornecedor homologado'+help('É opcional nesta etapa. Se já houver fornecedor validado, ele pode ser indicado aqui.')+'</th><th>Observação'+help('Registre instalação, garantia, condições técnicas, necessidade de contrato ou outras orientações.')+'</th><th></th></tr></thead><tbody id="itemRows"></tbody></table></div>'+
  '<div class="actions"><button type="button" id="addItem">+ Adicionar item</button><button type="submit" class="primary">Registrar solicitação</button></div><p id="batchError" role="alert"></p></form>',true);
+ $('form').dataset.assistantToken=crypto.randomUUID();
  const rows=$('itemRows');
  let replicatedDate='';
  function add(){
@@ -483,23 +485,29 @@ function batchForm(draft){
    log(r,r.budgetId?'Registrou para análise · Reserva '+cash(toCents(r.estimate)/100)+' · '+r.budgetId:'Registrou para análise sem vínculo com o OBZ.');return r;
   });
   if(draft)db.drafts=db.drafts.filter(d=>d!==draft);
+  if($('form').dataset.assistantRun)for(const record of records)log(record,'Preparação assistida por IA · '+$('form').dataset.assistantRun);
   (db.purchaseReasons??={})[id]=purchaseReason;
-  db.requests.unshift(...records);tab='requests';filter='';save();batchDetails(id);
+  db.requests.unshift(...records);tab='requests';filter='';save();parent.dispatchEvent(new CustomEvent('cdl-assistant-saved',{detail:{module:'compras'}}));batchDetails(id);
  });
 }
-// Called only by the authenticated parent portal; fills the existing form without saving.
-window.prepareAssistantPurchase=(fields,context)=>{
- if(!window.purchaseAssistantReady)throw new Error('Aguarde a sincronização das compras antes de preparar a proposta.');
- if(!portalProfile||!parent.purchasePortalProfile?.(window))throw new Error('Entre no Portal CDL para preparar a compra.');
- if($('modal').open)throw new Error('Feche ou conclua o formulário de compras aberto antes de carregar outra proposta.');
- batchForm();
- const form=$('form');
- const put=(name,value)=>{const el=form.querySelector('[name="'+name+'"]');if(!el||value==null)return;if(el.tagName==='SELECT'&&![...el.options].some(x=>x.value===value))return;el.value=el.maxLength>0?String(value).slice(0,el.maxLength):value;el.dispatchEvent(new Event('change',{bubbles:true}));};
- put('batchTitle',fields.title);put('requester',fields.requester);put('purchaseReason',fields.purpose);
- put('title',fields.item_description);put('qty',fields.quantity);put('unit',fields.unit);put('need',fields.need);put('center',fields.center);put('estimate',fields.estimate);
- const message=document.createElement('p');message.className='muted';message.textContent='Proposta preparada com auxílio de IA. Confira os itens e complete os campos antes de registrar.';form.prepend(message);
- if(context?.runId){const prior=form.onsubmit;form.onsubmit=event=>{const count=db.requests.length;prior(event);if(db.requests.length>count){for(const row of db.requests.slice(0,db.requests.length-count))log(row,'Preparação assistida por IA · '+context.runId);save();}};}
+// Continuous assistance fills the current request; registration remains in the form.
+const assistantPurchaseMapping={title:'[name=batchTitle]',requester:'[name=requester]',purpose:'[name=purchaseReason]',item_description:'[name=title]',quantity:'[name=qty]',unit:'[name=unit]',need:'[name=need]',center:'[name=center]',estimate:'[name=estimate]'};
+window.beginAssistantPurchase=()=>{
+ if(!window.purchaseAssistantReady||!portalProfile||!parent.purchasePortalProfile?.(window))throw new Error('Aguarde a sincronização das compras e confira seu acesso.');
+ if($('modal').open&&!$('itemRows'))throw new Error('Conclua ou feche o formulário de compras aberto antes de iniciar a solicitação assistida.');
+ if(!$('modal').open)batchForm();
+ if(!$('form').elements.requester.value)$('form').elements.requester.value=actor();
+ return window.assistantPurchaseSnapshot();
 };
+window.assistantPurchaseSnapshot=()=>window.CDLAssistantForms.snapshot($('itemRows')?$('form'):null,assistantPurchaseMapping);
+window.prepareAssistantPurchase=(fields,context)=>{
+ if(!portalProfile||!parent.purchasePortalProfile?.(window))throw new Error('Entre no Portal CDL para preparar a compra.');
+ const form=$('itemRows')?$('form'):null;
+ if(!form||form.dataset.assistantToken!==context.formToken)throw new Error('O formulário de compras mudou. Inicie uma nova tarefa.');
+ form.dataset.assistantRun=context.runId||'';
+ return window.CDLAssistantForms.apply(form,assistantPurchaseMapping,fields);
+};
+window.focusAssistantPurchase=()=>window.CDLAssistantForms.focusReview($('form'));
 function preferredOptions(category,selected,forQuote=false){
  const suppliers=activeVendors().map(supplier=>({supplier,status:validation(supplier.id,category)}))
   .filter(({status})=>forQuote||status==='Validado')
