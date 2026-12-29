@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-compra-pdf-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-compra-fluxo-v2';
 }
 
 function closePurchasePrototype() {
