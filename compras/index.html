@@ -192,44 +192,63 @@ function boardPurchaseItems(items,target){
 }
 function boardPurchaseActions(items){
  const id=batchId(items[0]);
- const controls=[['ordered','Registrar compra / acompanhar entrega'],['done','Confirmar recebimento']].filter(([target])=>boardPurchaseItems(items,target).length);
+ const showAction=boardPurchaseItems(items,'done').length>0;
  const orders=ordersFor(items);
  return (orders.length?'<p class="meta"><strong>Ordens de compra</strong> · '+orders.map(order=>orderCode(order.id)).join(', ')+'</p>':'')+
   items.filter(item=>item.orderId&&['approved','ordered','done'].includes(item.status))
    .map(item=>'<p class="meta"><small>'+esc(item.title)+' · '+esc(states[item.status])+'</small></p>').join('')+
-  controls.map(([target,label])=>'<button type="button" data-purchase-progress="'+target+'" data-purchase-batch="'+id+'">'+label+'</button>').join('');
+  (showAction?'<button class="primary" type="button" data-purchase-progress="register" data-purchase-batch="'+id+'">Registrar compra</button>':'');
 }
 function openBoardPurchaseProgress(id,target){
  const group=()=>batches().find(items=>batchId(items[0])===id)||[];
- const complete=target==='done', pending=boardPurchaseItems(group(),target);
+ const pending=boardPurchaseItems(group(),target==='ordered'?'ordered':'done');
  if(!pending.length)return;
- const title=complete?'Confirmar recebimento':'Registrar compra e acompanhar entrega';
- open(title+' · '+protocol(id),'<form id="form"><p>Selecione os itens que deseja avançar e informe a referência de cada um.</p>'+
-  pending.map(item=>'<section><label><input type="checkbox" name="item" value="'+esc(item.id)+'" '+(pending.length===1?'checked':'')+'> '+esc(item.title)+'</label>'+
-  field(complete?'Referência do recebimento':'Referência da compra realizada','<input name="ref-'+esc(item.id)+'" maxlength="300" placeholder="'+(complete?'Ex.: recebido em 29/12, conforme NF 123':'Ex.: NF 123 ou pedido confirmado 456')+'">')+'</section>').join('')+
-  '<div class="actions"><button id="saveBoardProgress" class="primary">'+title+'</button><button type="button" id="backBoardProgress">Voltar à solicitação</button></div><p id="boardProgressStatus" role="status"></p></form>');
- $('backBoardProgress').onclick=()=>batchDetails(id);
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+ open('Registrar compra · '+protocol(id),'<form id="form">'+
+ field('Referência da compra','<input name="reference" maxlength="300" placeholder="Ex.: NF 123 ou pedido confirmado 456">')+
+ pending.map(item=>'<section><label><input type="checkbox" name="item" value="'+esc(item.id)+'" checked> '+esc(item.title)+'</label>'+
+  '<p>Quantidade da ordem: '+esc(item.qty)+' '+esc(item.unit)+'</p>'+
+  field('Quantidade total recebida até agora','<input type="number" name="qty-'+esc(item.id)+'" min="0" step="any" value="'+esc(item.receipt?.qty??'')+'">')+'</section>').join('')+
+ '<div class="grid">'+field('Quem recebeu','<input name="receiver" maxlength="120" value="">')+
+ field('Quando recebeu','<input type="date" name="receivedOn" max="'+today+'" value="'+today+'">')+'</div>'+
+ '<label><input type="checkbox" name="confirmed"> Confirmo as quantidades recebidas dos itens selecionados.</label>'+
+ field('Mover para','<select name="destination"><option value="ordered">Follow-up de entrega</option><option value="done" '+(target==='done'?'selected':'')+'>Concluídas</option></select>')+
+ '<div class="actions"><button id="saveBoardProgress" class="primary">Salvar e mover</button><button type="button" id="backBoardProgress">Cancelar</button></div><p id="boardProgressStatus" role="status"></p></form>');
+ $('backBoardProgress').onclick=close;
  const status=$('boardProgressStatus'),button=$('saveBoardProgress');
  submit(async form=>{
   if(button.disabled)return;
   const chosen=form.getAll('item');
-  const items=boardPurchaseItems(group(),target).filter(item=>chosen.includes(String(item.id)));
+  const items=boardPurchaseItems(group(),'done').filter(item=>chosen.includes(String(item.id)));
   if(!items.length||items.length!==chosen.length){status.textContent='Selecione itens disponíveis para avançar.';return;}
-  const changes=items.map(item=>({item,ref:String(form.get('ref-'+item.id)||'').trim()}));
-  const missing=changes.find(change=>!change.ref);
-  if(missing){status.textContent='Informe a referência de '+missing.item.title+'.';return;}
+  const destination=form.get('destination'),complete=destination==='done';
+  const ref=String(form.get('reference')||'').trim();
+  const receiver=String(form.get('receiver')||'').trim(),date=String(form.get('receivedOn')||'');
+  const changes=items.map(item=>({item,raw:String(form.get('qty-'+item.id)||'').trim()}));
+  const received=changes.some(change=>change.raw!==''&&Number(change.raw)>0);
+  if(!ref&&items.some(item=>!item.purchaseRef)){status.textContent='Informe a referência da compra.';return;}
+  if((complete||received)&&(!receiver||!date||date>today||!form.has('confirmed'))){
+   status.textContent='Informe quem recebeu e a data, e confirme as quantidades.';return;
+  }
+  const invalid=changes.find(({item,raw})=>(complete&&raw==='')||(raw!==''&&
+   (!Number.isFinite(Number(raw))||Number(raw)<Number(item.receipt?.qty??0)||Number(raw)>Number(item.qty)||(complete&&Number(raw)!==Number(item.qty)))));
+  if(invalid){status.textContent=(complete?'Para concluir, confirme a quantidade integral de ':'Confira a quantidade recebida de ')+invalid.item.title+'.';return;}
   button.disabled=true;
-  for(const {item,ref} of changes){
-   item[complete?'receiptRef':'purchaseRef']=ref;
-   item.status=target;
-   log(item,states[target]+' · '+ref);
+  for(const {item,raw} of changes){
+   if(ref)item.purchaseRef=ref;
+   if(raw!==''&&Number(raw)>0){
+    item.receipt={receiver,date,qty:Number(raw)};
+    item.receiptRef=(ref||item.purchaseRef)+' · '+receiver+' · '+dateLabel(date);
+   }
+   item.status=destination;
+   log(item,states[destination]+' · '+item.purchaseRef+(raw!==''&&Number(raw)>0?' · Recebido por '+receiver+' em '+dateLabel(date)+' · '+raw+' '+item.unit:''));
   }
   filter='';save();
   if(portalProfile)await flushCloudSave();
-  if(portalProfile&&!items.every(item=>cloudBase?.requests?.some(saved=>saved.id===item.id&&saved.status===target))){
+  if(portalProfile&&!changes.every(({item,raw})=>cloudBase?.requests?.some(saved=>saved.id===item.id&&saved.status===destination&&(!raw||Number(raw)===0||saved.receipt?.qty===Number(raw)&&saved.receipt.receiver===receiver&&saved.receipt.date===date)))){
    status.textContent='A atualização ainda não foi confirmada. Reabra a solicitação para conferir.';return;
   }
-  if(button.isConnected)batchDetails(id);
+  if(button.isConnected)close();
   note(complete?'Recebimento confirmado.':'Compra registrada em Follow-up de entrega.');
  });
 }
@@ -1305,6 +1324,7 @@ function details(r){
  (picked&&!edit&&r.choice?'<p><strong>Justificativa</strong> · '+esc(r.choice)+'</p>':'')+
  quoteCards(r,edit,review,cheapest,attachmentLink)+budgetInfo(r)+
  (review?'<form id="form">'+field('Parecer da decisão','<textarea name="decision" required></textarea>')+field('Ressalvas (opcional)','<textarea name="caveat"></textarea>')+'<div class="actions"><button class="primary" value="approved">Aprovar e gerar OC</button><button value="fix">Devolver para ajustes</button></div><p id="error" role="alert"></p></form>':'')+
+ (r.receipt?'<p><strong>Recebimento</strong> · '+esc(r.receipt.receiver)+' · '+dateLabel(r.receipt.date)+' · '+esc(r.receipt.qty)+' '+esc(r.unit)+'</p>':'')+
  (r.status==='ordered'?deliveryPanel(r):'')+
  (['approved','ordered'].includes(r.status)?'<form id="form">'+field(r.status==='approved'?'Referência da compra realizada':'Referência do recebimento','<input name="ref" required>')+'<button class="primary">'+(r.status==='approved'?'Registrar compra':'Confirmar recebimento')+'</button></form>':'')+
  marketActualSummary(r)+(fiscalAllowed(r)?fiscalPanel(r):'')+
