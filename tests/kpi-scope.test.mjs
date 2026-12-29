@@ -19,3 +19,5 @@ test('prévia numérica é isolada e não modifica registros salvos',()=>{
  assert.equal(scope.preview,true);assert.equal(scope.focused[0].years[2027][0][1],25);assert.equal(records[0].years[2027][0][1],null);
  assert.throws(()=>scopeKpis(records,matrix,{kpiFocus:'current',indicatorId:'a',year:2027,liveRows:[[30,'text']]}),/inválida/);
 });
+
+test('prévia de componentes fica restrita às origens do indicador atual',()=>{const monthly=Array.from({length:12},()=>[1.5,null]),p={id:'MAT-12',years:{2027:monthly}},r={id:'MAT-9',years:{2027:Array.from({length:12},()=>[null,10000])}};const scope=scopeKpis([p,r],[],{kpiFocus:'current',indicatorId:'MAT-12',year:2027,month:0,liveEntries:[{id:'MAT-12',inputs:{arrears:200}}]});assert.equal(scope.preview,true);assert.equal(scope.focused.length,1);assert.equal(scope.records[0].calculationInputs[2027][0].arrears,200);assert.equal(p.calculationInputs,undefined);assert.throws(()=>scopeKpis([p,r],[],{kpiFocus:'current',indicatorId:'MAT-12',year:2027,month:0,liveEntries:[{id:'outside',actual:1}]}))});

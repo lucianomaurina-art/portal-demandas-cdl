@@ -1,3 +1,4 @@
+import {calculationSpec} from '../../../kpis/calculations.mjs';
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {MODULES,HELP,DRAFT_FIELDS,normalizeQuery,cleanDraft,sumMonths,selectSources,normalizeConversation,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from '../../../assistant/core.mjs';
 import {analyzeDeviation} from '../../../kpis/recommendation-engine.mjs';
@@ -25,7 +26,9 @@ Deno.serve(async (req:Request)=>{
    let current:any=null;const warnings:string[]=[];
    if(q.module==='kpis'&&q.kpiFocus==='current'&&q.indicatorId){
     const r=await db.from('kpi_records').select('id,payload,owner_id').eq('id',q.indicatorId).maybeSingle();
-    if(r.data?.payload){const k=r.data.payload;current={name:text(k.name,200),year:q.year,month:q.month??0,unit:k.unit,canEdit:['admin','manager'].includes(p.data.role)||r.data.owner_id===user.id};}
+    if(r.data?.payload){const k=r.data.payload,spec=calculationSpec(k,q.year),manager=['admin','manager'].includes(p.data.role);let editable=manager||r.data.owner_id===user.id;
+     if(spec&&!manager){editable=false;for(const id of new Set(spec.fields.map(f=>f.id))){const source=id===r.data.id?r:await db.from('kpi_records').select('id,owner_id').eq('id',id).maybeSingle();if(source.data?.owner_id===user.id)editable=true}}
+     current={name:text(k.name,200),year:q.year,month:q.month??0,unit:k.unit,canEdit:editable};}
     else warnings.push('Não consegui confirmar o indicador aberto. O procedimento abaixo é geral para o módulo.');
    }
    const quota=await db.rpc('reserve_portal_assistant',{p_ai:false});if(quota.error||!quota.data)return reply({error:'Limite diário de consultas ao manual atingido.'},429);
@@ -83,7 +86,7 @@ Deno.serve(async (req:Request)=>{
     if(focused.preview)warnings.push('PRÉVIA NÃO SALVA: os cálculos do indicador aberto incluem valores digitados na tela. Nenhum resultado foi gravado.');
     const facts=focused.focused.map(x=>({x,f:analyzeDeviation(x,records,q.year,month)}));
     summaries.push({id:'kpis:resumo',module:'kpis',focus:focused.focus,indicatorId:q.indicatorId||null,serviceCode:q.serviceCode||null,preview:focused.preview,title:'KPIs — competência '+(month+1)+'/'+q.year,url:portal+'#/kpis',complete:r.complete,indicators:facts.length,states:facts.reduce((a,x)=>(a[x.f.state]=(a[x.f.state]||0)+1,a),{} as Record<string,number>),note:q.month===null?'Sem mês selecionado: foi usado o mês corrente. Valores seguem a polaridade de cada indicador.':'Valores seguem a polaridade de cada indicador.'});
-    for(const {x,f} of facts)sources.push({id:'kpi:'+x.id,module:'kpis',title:x.id+' · '+x.name,url:portal+'#/kpis',data:{description:text(x.desc),basis:text(x.calcBasis),unit:x.unit,objective:x.objective,facts:f,links:x.portalLinks||{}}});
+    for(const {x,f} of facts)sources.push({id:'kpi:'+x.id,module:'kpis',title:x.id+' · '+x.name,url:portal+'#/kpis',data:{description:text(x.desc),basis:text(calculationSpec(x,q.year)?.basis||x.calcBasis),unit:x.unit,objective:x.objective,facts:f,links:x.portalLinks||{}}});
    }
   }
   let details=selectSources(sources,q.question);if(q.lineId){const line=sources.find(x=>x.id==='rubrica:'+q.lineId);if(line)details=[line,...details.filter((x:any)=>x.id!==line.id)].slice(0,24)}

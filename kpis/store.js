@@ -47,6 +47,20 @@ window.KpiStore = (() => {
       return true;
     } finally { saving = false; }
   }
+  async function saveEntries(entries,year,month){
+    if(saving)throw new Error('Aguarde a gravação em andamento.');
+    if(!entries.length)return [];
+    for(const entry of entries)if(!canEdit(entry.id)||!versions.has(entry.id))throw new Error('Você não tem permissão para editar um dos indicadores de origem.');
+    saving=true;
+    try{
+      const result=await client.rpc('save_kpi_entries',{p_entries:entries.map(e=>({...e,version:versions.get(e.id)})),p_year:Number(year),p_month:Number(month)});
+      if(result.error)throw new Error(result.error.message);
+      const rows=result.data||[];
+      if(rows.length!==entries.length)throw new Error('A gravação não foi confirmada. Atualize os dados antes de continuar.');
+      for(const row of rows){versions.set(row.id,row.version);owners.set(row.id,row.owner_id)}
+      return rows.map(row=>({...row.payload,assignedUserId:row.owner_id||null}));
+    }finally{saving=false}
+  }
   async function related() {
     const jobs = [
       ['demand',client.from('demands').select('id,protocol,description,status').eq('active',true).order('created_at',{ascending:false}).limit(500)],
@@ -88,5 +102,5 @@ window.KpiStore = (() => {
     const demands=await check(await client.from('demands').select('id,protocol,description,status,deadline').in('id',links.map(l=>l.demand_id)));
     return links.map(l=>({...l,demand:demands.find(d=>d.id===l.demand_id)}));
   }
-  return {boot,save,related,audit,users,aiStatus,analyzeAI,createActionDemand,actionLinks,canEdit,manager,profile:()=>profile};
+  return {boot,save,saveEntries,related,audit,users,aiStatus,analyzeAI,createActionDemand,actionLinks,canEdit,manager,profile:()=>profile};
 })();

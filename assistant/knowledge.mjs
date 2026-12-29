@@ -1,16 +1,16 @@
 /** Reviewed procedures, shipped with the application. Never ingest chat replies as policy. */
-export const KNOWLEDGE_VERSION='2026-12-29.1';
+export const KNOWLEDGE_VERSION='2026-12-29.2';
 const portal='https://lucianomaurina-art.github.io/portal-demandas-cdl/';
 const article=(id,module,title,terms,steps,notes,implementation)=>({id,module,title,terms,steps,notes,implementation,version:KNOWLEDGE_VERSION,reviewedAt:'2026-12-29',url:portal+'assistant/manual.html#'+id});
 export const KNOWLEDGE=[
  article('kpis-lancar','kpis','Lançar o realizado mensal de um indicador',['lanc','realizado','preench','inser','registr','dado','salv','resultado'],[
-  'Abra KPIs da CDL → Painel mensal e clique no nome do indicador ou em Abrir ficha.',
-  'Na ficha, entre em Séries e lançamento e confira o Ano.',
-  'Na linha do mês desejado, preencha a coluna Realizado. Preserve a Meta planejada, a menos que a intenção seja revisar a meta.',
-  'Use a unidade da ficha: em um indicador de margem (%), por exemplo, 25 significa 25%. Aceita vírgula decimal, como 25,50. Zero é um resultado válido; campo vazio significa ausência de lançamento.',
-  'Clique em Salvar série e aguarde a mensagem Série salva. Digitar, sair do campo ou pedir análise ao chat não salva o resultado.',
-  'Volte ao Painel mensal e confira o mesmo indicador, ano e mês.'
- ],['Gestores/administradores e o usuário atribuído ao indicador podem editar. Uma competência fechada pode impedir o lançamento, mesmo para um gestor.','Alguns percentuais de penetração são calculados a partir de outros indicadores e não possuem lançamento direto.','O chat consulta e analisa KPIs; não grava o realizado por mensagem. Uma análise com valores digitados e ainda não salvos é identificada como prévia.'],['kpis/index.html: series(), submit #series, readNumber()','kpis/store.js: save(), canEdit()']),
+  'Abra KPIs da CDL → Lançamentos. O painel mostra os indicadores organizados por serviço, com os meses lado a lado.',
+  'Confira o Ano e clique diretamente na célula do mês do indicador desejado. Não é preciso abrir uma ficha para cada lançamento.',
+  'Na janela de lançamento, informe o Realizado. Para um percentual calculado, informe as bases exibidas: usuários e total de associados, valor em atraso e faturamento, ou custos diretos e faturamento. A Meta permanece visível e não é alterada pelo lançamento.',
+  'Use a unidade da ficha. Nos percentuais manuais, 25 significa 25%; nos automáticos, informe os componentes. Aceita vírgula decimal, como 25,50. Zero é um resultado válido; campo vazio significa ausência de lançamento.',
+  'Clique em Salvar para voltar ao mesmo lugar no painel, ou em Salvar e próximo indicador para continuar no mesmo mês. Digitar, sair do campo ou pedir análise ao chat não salva o resultado.',
+  'Você também pode usar a ficha: Séries e lançamento → preencher Realizado na linha do mês → Salvar série → aguardar Série salva. Os percentuais automáticos abrem Lançar bases em cada mês.'
+ ],['Gestores/administradores e o usuário atribuído ao indicador podem editar. Uma competência fechada pode impedir o lançamento, mesmo para um gestor.','Participação na base, inadimplência e margens do portfólio de serviços são calculadas a partir dos componentes. Os demais indicadores mantêm lançamento direto conforme sua definição.','O chat consulta e analisa KPIs; não grava o realizado por mensagem. Uma análise com valores digitados e ainda não salvos é identificada como prévia.'],['kpis/index.html: series(), submit #series, readNumber()','kpis/store.js: save(), canEdit()']),
  article('kpis-responsavel','kpis','Atribuir o responsável pelos lançamentos',['respons','coorden','atribui','usuario'],[
   'Abra a ficha do indicador e a aba Configuração.',
   'Em Coordenador / responsável mensal, selecione a pessoa na lista de usuários ativos do Supabase.',
@@ -25,10 +25,11 @@ export const KNOWLEDGE=[
  ],['Não há autorização de desbloqueio pelo chat. O gestor deve revisar a configuração na própria plataforma.','Se aparecer aviso de alteração em outro acesso, copie suas alterações e use Atualizar dados para revisar a versão atual antes de salvar.'],['kpis/index.html: locked(), applyPermissions()','kpis/store.js: canEdit(), save()']),
  article('kpis-calculados','kpis','Indicadores calculados e base de cálculo',['calculado','calculada','penetracao','automatico','base de calculo','formula'],[
   'Abra a ficha e leia Descrição do indicador e Base de cálculo.',
-  'Nos percentuais calculados de associados usuários, use Abrir associados usuários e Abrir carteira ativa da CDL.',
-  'Lance e salve os valores dos indicadores de origem na mesma competência. O percentual usa usuários distintos ÷ associados ativos × 100.',
-  'Volte ao percentual e confira o ano e mês. Não lance o percentual diretamente nessa série calculada de 2027.'
- ],['Os percentuais calculados são SPC, Certificação digital e Locação de espaços. Não presuma que todo indicador percentual é automático: margem de resultado direto aceita lançamento manual.','Não conte operações ou participações como pessoas distintas sem observar a descrição do indicador.'],['kpis/index.html: penetrationSources, calculatedSeries(), monthlyPairs()']),
+  'Em Lançamentos, clique no mês do percentual. Na ficha, use Lançar bases do mês na aba Séries e lançamento.',
+  'Para participação, informe associados usuários do serviço e associados ativos totais da CDL. O percentual usa usuários distintos ÷ associados ativos × 100 na mesma competência. A base total é compartilhada entre os serviços.',
+  'Para inadimplência, informe o valor em atraso; o faturamento é reutilizado do indicador de receita do serviço no mês. O cálculo é atraso ÷ faturamento × 100. Para margem, informe custos e despesas diretos; o cálculo é (faturamento − custos diretos) ÷ faturamento × 100.',
+  'Confira a prévia e salve. A gravação das bases é conjunta. O resultado do percentual é atualizado no painel, na ficha e nas análises.'
+ ],['Sem uma base informada ou com denominador zero, o percentual fica sem apuração; não é convertido em zero. Valores percentuais antigos informados manualmente são preservados até cadastrar os componentes daquela competência.','Não conte operações ou participações como pessoas distintas sem observar a descrição do indicador.'],['kpis/index.html: penetrationSources, calculatedSeries(), monthlyPairs()']),
  article('kpis-analisar','kpis','Analisar um indicador e recomendar ações',['analisar','analise','foco','desvio','recomendacao','acoes'],[
   'Abra o indicador e selecione a competência de interesse.',
   'No Assistente CDL, escolha Consultar e analisar e o Foco da análise: Indicador / janela atual, Um serviço ou Todos os KPIs.',
@@ -36,7 +37,7 @@ export const KNOWLEDGE=[
   'Para ações vinculadas, abra Desvios e recomendações, confira a competência e revise as sugestões antes de criar uma demanda com responsável e prazo.'
  ],['Menor é melhor inverte a avaliação de desvio: realizado abaixo da meta não é necessariamente um problema.','Recomendação não é causa comprovada. Ausência de lançamento não equivale a zero.'],['assistant/widget.js: context(), refreshKpiContext()','kpis/index.html: recommendationsPanel()','kpis/recommendation-engine.mjs: analyzeDeviation()']),
  article('kpis-api','kpis','Distinguir lançamento pela tela de integração via API',['api','endpoint','json','http','postman','integracao'],[
-  'Se você quer preencher o indicador na plataforma, use a aba Séries e lançamento, coluna Realizado, e Salvar série.',
+  'Para preencher pela tela, abra Lançamentos, clique no mês e use Salvar. A ficha continua oferecendo Séries e lançamento para os indicadores manuais.',
   'Se quer que outro sistema envie os resultados automaticamente, isso é uma integração via API. É preciso definir sistema de origem, indicador, competência, unidade, usuário autorizado e tratamento de conflitos de versão antes de implementar.'
  ],['Esta versão não documenta um endpoint dedicado de importação de realizados. A integração automática exige implementação e documentação próprias.','A gravação atual usa o Supabase com autenticação, permissões por indicador e controle de versão. Uma chave de IA não é autorização para gravar KPIs. Nunca forneça chave de serviço ao navegador.','Você quer lançar pela tela ou conectar outro sistema? São fluxos diferentes; KPI é o indicador e API é a integração entre sistemas.'],['kpis/store.js: save()','supabase/migrations/20261228160000_kpi_module.sql']),
  article('demandas-criar','demandas','Registrar e acompanhar uma demanda',['registrar','criar','lancar','preencher','demanda'],[

@@ -1,12 +1,13 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KPIs da CDL</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#142640;font:14px "Inter",system-ui,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #53bde6;outline-offset:2px}.layout{display:grid;grid-template-columns:225px minmax(0,1fr);min-height:100vh}aside{background:#102641;color:#fff;padding:30px 18px;display:flex;flex-direction:column;gap:10px}.brand{display:flex;align-items:center;gap:10px;margin:0 0 28px;font-weight:800}.logo{background:#28aade;color:#102641;border-radius:9px;padding:8px;font-weight:900}.brand small{display:block;color:#b4c9de;font-weight:500}.nav{text-align:left;color:#c2d3e3;background:none;border:0;border-radius:8px;padding:12px 13px}.nav:hover,.nav.on{background:#1d3c5c;color:white}.asideFoot{margin-top:auto;color:#abc0d3;padding:20px 8px 0}header{padding:15px 30px;border-bottom:1px solid #e0e7ef;background:#fff;display:flex;justify-content:space-between;align-items:center;color:#4e637a}.tag{background:#e9f4fb;color:#1e5677;border-radius:20px;padding:6px 10px;font-size:12px;font-weight:700}main{max-width:1600px;margin:auto;padding:24px 30px 40px}.intro{background:#143557;color:white;border-radius:14px;padding:26px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px}.intro p{color:#c0d7eb;margin:6px 0 0}.intro small{color:#78d8f9;font-weight:700}.intro h1{margin:6px 0;font-size:32px;letter-spacing:-1px}h2{font-size:20px;margin:0}h3{margin:0;font-size:15px}.btn{border:1px solid #cdd9e5;color:#193a59;background:white;padding:9px 12px;border-radius:8px;font-weight:650;white-space:nowrap}.primary{background:#127bb1;border-color:#127bb1;color:white}.intro .primary{background:#45bce9;border-color:#45bce9;color:#0d2a43}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.card,.panel{border:1px solid #dce5ee;background:white;border-radius:12px}.card{padding:13px 15px;color:#50667c}.card b{display:block;color:#162c46;font-size:24px;margin-top:4px}.panel{overflow:hidden;margin-top:14px}.panelhead{padding:15px 16px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.controls select{max-width:min(250px,100%)}.controls,.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px}input,select,textarea{border:1px solid #cbd8e4;border-radius:7px;padding:8px 9px;color:#132945;background:white;min-width:0}input[type=checkbox]{width:auto}input:disabled,textarea:disabled{background:#f1f5f9;color:#546a81}.scroll{overflow:auto;max-height:525px}table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px 8px;border-bottom:1px solid #e8edf3;text-align:right;white-space:nowrap}thead th{background:#f5f8fc;color:#526982;font-size:12px;position:sticky;top:0;z-index:1}th:first-child,td:first-child{text-align:left}tbody tr:hover td{background-color:#f6faff}.matrix th:first-child,.matrix td:first-child{position:sticky;left:0;background:white;min-width:226px;max-width:250px;white-space:normal}.matrix thead th:first-child{z-index:2;background:#f5f8fc}.matrix .group th{text-align:left;background:#e9f0f8;white-space:normal;color:#244c6d;font-size:12px}.link{border:none;background:none;padding:0;color:#115b87;text-align:left;font-weight:700}.muted{color:#5b7087;font-size:12px}.chip{display:inline-block;padding:4px 6px;border-radius:5px;font-size:12px}.good{background:#e2f5ed;color:#12664a}.near{background:#fff0cd;color:#795400}.bad{background:#ffe8e8;color:#a83737}.none{color:#687d91}.neutral{background:#eef3f8;color:#335571}.foot{padding:12px 16px;color:#4e637a;font-size:12px;line-height:1.6}.back{margin-bottom:14px}.tabs{padding:12px 16px;border-bottom:1px solid #e1e8ef;display:flex;gap:8px;flex-wrap:wrap}.tabs .on{background:#e1f2fc;color:#095583;border-color:#a4d0e7}.content{padding:16px}.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.form label{display:grid;gap:5px;color:#38536e;font-weight:600}.wide{grid-column:1/-1}textarea{resize:vertical}.series input{width:105px;text-align:right}.series th:first-child,.series td:first-child{position:sticky;left:0;background:#f5f8fc}.notice{background:#e9f4fb;color:#234d6a;padding:10px 12px;border-radius:8px;margin:12px 0;line-height:1.5}.chart{display:block;width:100%;height:auto;min-width:540px}.chart text{font:12px system-ui;fill:#4b6680}.flash{position:fixed;bottom:16px;right:16px;background:#112e4b;color:white;padding:12px 18px;border-radius:8px;z-index:5}.empty{text-align:center;padding:30px}.compare{padding:10px 0}.check{display:inline-flex;gap:4px;margin:5px 8px 5px 0;align-items:center}.log{padding:10px 0;border-bottom:1px solid #dce5ee}.sectiontitle{margin:12px 0}.log p{margin:3px 0;white-space:pre-wrap}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}@media(max-width:950px){.layout{grid-template-columns:165px minmax(0,1fr)}main{padding:18px}.cards{grid-template-columns:repeat(2,1fr)}.form{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:620px){.layout{display:block}aside{flex-direction:row;align-items:center;flex-wrap:wrap;padding:10px;gap:4px}.brand{margin:0 8px 0 0}.asideFoot{display:none}header{padding:9px 12px}main{padding:12px}.intro{padding:15px}.intro h1{font-size:24px}.form{grid-template-columns:1fr}.panelhead{align-items:start}.controls input{width:100%}}
-.rk-group{margin-top:16px}.rk-group>.panelhead{display:block;background:#e9f1f9}.rk-group h2{margin-top:4px;font-size:17px}.rk{padding:14px 16px;border-top:1px solid #dce5ee}.rk summary{cursor:pointer}.rk summary strong{padding-left:7px}.rk-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 0}.rk-stats>div{background:#f4f8fc;border-radius:8px;padding:9px 10px;line-height:1.4}.rk-stats b{display:block;margin-bottom:4px}.rk detail{display:block}.rk-extra{padding-top:6px;line-height:1.5}.rk-extra dt{font-weight:700;margin-top:9px}.rk-extra dd{margin:3px 0 0}.rk-select{min-height:130px;width:100%}.rk-caption{padding:14px 0 0}.rk-caption a{color:#115b87}.rk-code{color:#155277;background:#e8f3fb;border-radius:5px;padding:2px 5px;font-weight:700;font-size:12px}@media(max-width:700px){.rk-stats{grid-template-columns:1fr}}.role-grid{margin-top:12px}.portfolio-table td:nth-child(2){white-space:normal;text-align:left;min-width:230px}.portfolio-table .group th{text-align:left;background:#e9f0f8}.portfolio-table th:nth-child(2){text-align:left}.matrix-kpi{font-size:12px}.rk-result{margin-top:10px}.goal-cell{font-weight:700}.portfolio-table .group th{padding-left:12px}.flows{margin-top:10px}.indicator-spec{display:grid;grid-template-columns:1fr 1.25fr 1.75fr;gap:16px;padding:15px}.indicator-spec p{margin:5px 0}.indicator-spec small{color:#50677e}.indicator-spec h3{font-size:13px}@media(max-width:720px){.indicator-spec{grid-template-columns:1fr}}.bi-hero{background:#10294b}.bi-filters{display:grid;grid-template-columns:.65fr 1.25fr 1.15fr 1.5fr;gap:14px;padding:14px}.bi-filters label{display:grid;gap:5px;color:#486179;font-size:12px;font-weight:700}.bi-filters select,.bi-filters input{width:100%}.bi-months{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.bi-months button{min-width:49px}.bi-stat{text-align:left;font:inherit;font-weight:650;border-top:3px solid #7aa8cb}.bi-stat[data-tone=good]{border-top-color:#20a67e}.bi-stat[data-tone=attention]{border-top-color:#e6a33d}.bi-stat[data-tone=pending]{border-top-color:#7e8ba0}.bi-stat[aria-pressed=true],.bi-bar[aria-pressed=true]{outline:2px solid #2083ba;outline-offset:-2px}.bi-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:14px}.bi-bar{display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left;width:100%;border:0;border-radius:5px;background:white;color:#1a3855;padding:5px 7px;margin-bottom:5px}.bi-bar:hover{background:#edf5fb}.bi-track{grid-column:1/-1;height:7px;background:#edf1f6;border-radius:8px;overflow:hidden}.bi-fill{display:block;height:100%;border-radius:8px;background:#899aae}.bi-fill.good{background:#20a67e}.bi-fill.near{background:#e6a33d}.bi-fill.bad{background:#d05c5c}.bi-fill.neutral{background:#3688bc}.bi-fill.noGoal{background:#8e76b5}.bi-select{max-width:100%;width:min(100%,530px)}.chart-label{font-size:12px;color:#52728c;margin-top:9px}.bi-chart .chart{min-width:440px}@media(max-width:1000px){.bi-filters{grid-template-columns:1fr 1fr}.bi-panels{grid-template-columns:1fr}}@media(max-width:490px){.bi-filters{grid-template-columns:1fr}.bi-months button{min-width:42px}}body{font-size:16px}input,select,textarea{font-size:1rem}.muted,.chip,.tag{font-size:.875rem}.asideFoot a{color:#b8ddf3}.wide{grid-column:1/-1}#flash{max-width:min(600px,90vw);line-height:1.5}.live-links{display:grid;gap:14px}.live-links label{display:grid;gap:5px}.live-links select{min-height:100px}.live-links li{margin:8px 0}.save-info{font-size:.875rem;color:#34546b}.rec-card{background:#fff;border:1px solid #dce5ee;border-radius:10px;padding:16px;margin:14px 0}.rec-card p{white-space:pre-wrap;line-height:1.5}.rec-card .form{margin-top:12px}.rec-card .toolbar{margin:7px 0}.rec-analyze{display:block;margin:6px 0 0 auto;font-size:.875rem}.rec-list{margin-top:16px}</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script><script src="../config.js"></script><script src="store.js?v=20261229-focus"></script></head><body><div class="layout"><aside><div class="brand"><span class="logo">CDL</span><span>KPIs da CDL<small>Novo Hamburgo</small></span></div><button class="nav on" data-view="obz">Objetivos e RKs 2027</button><button class="nav" data-view="portfolio">Metas por serviço</button><button class="nav" data-view="painel">Painel mensal</button><button class="nav" data-view="cadastro">Indicadores</button><button class="nav" data-view="historico">Histórico Scopi</button><div class="asideFoot"><a href="../#/inicio" target="_top">Voltar ao portal</a><button class="nav" data-refresh>Atualizar dados</button></div></aside><div><header><span>Portal Interno CDL / KPIs da CDL</span><span class="tag">CDL · Área interna</span></header><main id="app"></main></div></div><div id="flash" class="flash" role="status" hidden></div>
+.rk-group{margin-top:16px}.rk-group>.panelhead{display:block;background:#e9f1f9}.rk-group h2{margin-top:4px;font-size:17px}.rk{padding:14px 16px;border-top:1px solid #dce5ee}.rk summary{cursor:pointer}.rk summary strong{padding-left:7px}.rk-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 0}.rk-stats>div{background:#f4f8fc;border-radius:8px;padding:9px 10px;line-height:1.4}.rk-stats b{display:block;margin-bottom:4px}.rk detail{display:block}.rk-extra{padding-top:6px;line-height:1.5}.rk-extra dt{font-weight:700;margin-top:9px}.rk-extra dd{margin:3px 0 0}.rk-select{min-height:130px;width:100%}.rk-caption{padding:14px 0 0}.rk-caption a{color:#115b87}.rk-code{color:#155277;background:#e8f3fb;border-radius:5px;padding:2px 5px;font-weight:700;font-size:12px}@media(max-width:700px){.rk-stats{grid-template-columns:1fr}}.role-grid{margin-top:12px}.portfolio-table td:nth-child(2){white-space:normal;text-align:left;min-width:230px}.portfolio-table .group th{text-align:left;background:#e9f0f8}.portfolio-table th:nth-child(2){text-align:left}.matrix-kpi{font-size:12px}.rk-result{margin-top:10px}.goal-cell{font-weight:700}.portfolio-table .group th{padding-left:12px}.flows{margin-top:10px}.indicator-spec{display:grid;grid-template-columns:1fr 1.25fr 1.75fr;gap:16px;padding:15px}.indicator-spec p{margin:5px 0}.indicator-spec small{color:#50677e}.indicator-spec h3{font-size:13px}@media(max-width:720px){.indicator-spec{grid-template-columns:1fr}}.bi-hero{background:#10294b}.bi-filters{display:grid;grid-template-columns:.65fr 1.25fr 1.15fr 1.5fr;gap:14px;padding:14px}.bi-filters label{display:grid;gap:5px;color:#486179;font-size:12px;font-weight:700}.bi-filters select,.bi-filters input{width:100%}.bi-months{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.bi-months button{min-width:49px}.bi-stat{text-align:left;font:inherit;font-weight:650;border-top:3px solid #7aa8cb}.bi-stat[data-tone=good]{border-top-color:#20a67e}.bi-stat[data-tone=attention]{border-top-color:#e6a33d}.bi-stat[data-tone=pending]{border-top-color:#7e8ba0}.bi-stat[aria-pressed=true],.bi-bar[aria-pressed=true]{outline:2px solid #2083ba;outline-offset:-2px}.bi-panels{display:grid;grid-template-columns:minmax(0,2fr) minmax(220px,1fr);gap:14px}.bi-bar{display:grid;grid-template-columns:1fr auto;gap:5px;text-align:left;width:100%;border:0;border-radius:5px;background:white;color:#1a3855;padding:5px 7px;margin-bottom:5px}.bi-bar:hover{background:#edf5fb}.bi-track{grid-column:1/-1;height:7px;background:#edf1f6;border-radius:8px;overflow:hidden}.bi-fill{display:block;height:100%;border-radius:8px;background:#899aae}.bi-fill.good{background:#20a67e}.bi-fill.near{background:#e6a33d}.bi-fill.bad{background:#d05c5c}.bi-fill.neutral{background:#3688bc}.bi-fill.noGoal{background:#8e76b5}.bi-select{max-width:100%;width:min(100%,530px)}.chart-label{font-size:12px;color:#52728c;margin-top:9px}.bi-chart .chart{min-width:440px}@media(max-width:1000px){.bi-filters{grid-template-columns:1fr 1fr}.bi-panels{grid-template-columns:1fr}}@media(max-width:490px){.bi-filters{grid-template-columns:1fr}.bi-months button{min-width:42px}}body{font-size:16px}input,select,textarea{font-size:1rem}.muted,.chip,.tag{font-size:.875rem}.asideFoot a{color:#b8ddf3}.wide{grid-column:1/-1}#flash{max-width:min(600px,90vw);line-height:1.5}.live-links{display:grid;gap:14px}.live-links label{display:grid;gap:5px}.live-links select{min-height:100px}.live-links li{margin:8px 0}.save-info{font-size:.875rem;color:#34546b}.rec-card{background:#fff;border:1px solid #dce5ee;border-radius:10px;padding:16px;margin:14px 0}.rec-card p{white-space:pre-wrap;line-height:1.5}.rec-card .form{margin-top:12px}.rec-card .toolbar{margin:7px 0}.rec-analyze{display:block;margin:6px 0 0 auto;font-size:.875rem}.rec-list{margin-top:16px}.entry-scroll{overflow:auto;max-height:72vh}.entry-matrix{min-width:1700px}.entry-matrix th:first-child{position:sticky;left:0;background:#fff;min-width:285px;max-width:310px;text-align:left;white-space:normal;z-index:2}.entry-matrix thead th{top:0;z-index:3}.entry-matrix thead th:first-child{z-index:4}.entry-matrix small{display:block;font-size:12px;font-weight:400;margin-top:5px}.entry-matrix td{padding:5px}.entry-group th{background:#e7f0f9!important;color:#204e70;text-align:left!important}.entry-cell{width:100%;min-height:83px;border:1px solid #d3e0eb;border-radius:8px;padding:8px;background:#f9fcff;color:#1c4467;text-align:center}.entry-cell.good{background:#e6f5ee}.entry-cell.near{background:#fff3d7}.entry-cell.bad{background:#ffeaea}.entry-cell:hover{outline:2px solid #329bc8}.entry-cell small{font-size:11px}#quickEntry{width:min(620px,94vw);max-height:92dvh;overflow:auto;padding:0;border:1px solid #b8cedf;border-radius:14px;color:#183653;box-shadow:0 20px 60px #123e6940}#quickEntry::backdrop{background:#10264188}.quick-head,.quick-footer{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:18px;background:#edf5fc}.quick-head h2{font-size:19px;margin-top:5px}.quick-head button{border:0;background:transparent;font-size:26px}.quick-body{padding:18px}.quick-fields{display:grid;gap:16px}.quick-fields label{display:grid;gap:6px;font-weight:650}.quick-fields input{font-size:20px;padding:11px}.quick-fields small{font-size:12px;font-weight:400;color:#5a7389}.quick-result{padding:14px;background:#eaf5fc;border-radius:9px;margin-top:18px;font-size:19px;font-weight:700}.quick-body .status{color:#a22b2b;white-space:pre-wrap}.quick-footer{position:sticky;bottom:0;border-top:1px solid #d4e1eb}.quick-footer .btn{min-height:44px}</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script><script src="../config.js"></script><script src="store.js?v=20261229-entry1"></script></head><body><div class="layout"><aside><div class="brand"><span class="logo">CDL</span><span>KPIs da CDL<small>Novo Hamburgo</small></span></div><button class="nav on" data-view="lancamentos">Lançamentos</button><button class="nav" data-view="obz">Objetivos e RKs 2027</button><button class="nav" data-view="portfolio">Metas por serviço</button><button class="nav" data-view="painel">Painel mensal</button><button class="nav" data-view="cadastro">Indicadores</button><button class="nav" data-view="historico">Histórico Scopi</button><div class="asideFoot"><a href="../#/inicio" target="_top">Voltar ao portal</a><button class="nav" data-refresh>Atualizar dados</button></div></aside><div><header><span>Portal Interno CDL / KPIs da CDL</span><span class="tag">CDL · Área interna</span></header><main id="app"></main></div></div><div id="flash" class="flash" role="status" hidden></div>
 
 
 <script>
 (async()=>{
 'use strict'
+const Metrics=await import('./calculations.mjs?v=20261229-entry1');
 const boot=await KpiStore.boot();
 const seed=boot.records
 let records=seed
@@ -14,7 +15,7 @@ const allMonths='Janeiro Fevereiro Março Abril Maio Junho Julho Agosto Setembro
 const months=allMonths.map(m=>m.slice(0,3))
 const initialYears=Array.from({length:12},(_,i)=>2016+i)
 const app=document.querySelector('#app')
-const state={view:'painel',rkObjective:'',year:2027,division:'',objective:'',query:'',tab:'series',compare:[],id:null}
+const state={view:'lancamentos',rkObjective:'',year:2027,division:'',objective:'',query:'',tab:'series',compare:[],id:null}
 const format=(n,d=2)=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:d}).format(n)
 const percent=n=>n==null?'—':format(n)+'%'
 const h=(v='')=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -22,7 +23,7 @@ const distinct=items=>[...new Set(items.filter(Boolean))].sort((a,b)=>String(a).
 const opts=(items,current)=>items.map(item=>{const [key,label]=Array.isArray(item)?item:[item,item];return '<option value="'+h(key)+'" '+(String(key)===String(current)?'selected':'')+'>'+h(label)+'</option>'}).join('')
 const years=()=>[...new Set([...initialYears,...records.flatMap(k=>Object.keys(k.years).map(Number))])].sort((a,b)=>b-a)
 const emptyRows=()=>Array.from({length:12},()=>[null,null])
-const pairs=(k,y)=>k.years[y]||emptyRows()
+const pairs=(k,y)=>Metrics.periodPairs(k,records,Number(y))
 const find=()=>records.find(k=>k.id===state.id)
 const normalize=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 const reportOnly=(k,y)=>Number(y)===2026?k.legacy:null
@@ -148,7 +149,7 @@ function series(k){
  const m=matrixById[k.id]
  const is2027=Number(y)===2027
  if(is2027&&k.targetIndicator2027){const canonical=records.find(r=>r.id===k.targetIndicator2027);return '<p class="notice">As metas e os lançamentos de 2027 são acompanhados na série compartilhada deste indicador.</p><button class="btn primary" data-open="'+h(canonical.id)+'" data-year="2027">Abrir metas de 2027</button>'}
- if(is2027&&penetrationSources[k.id])return calculatedSeries(k)
+ if(Metrics.calculationSpec(k,Number(y)))return calculatedSeries(k)
  const official=is2027&&(m||k.id.startsWith('OBZ-'))
  const annual=is2027&&m?matrixNumber(m.target):aggregate(k,raw.map(p=>p[0]).filter(n=>n!=null))
  const result=is2027&&m?eligibleActual(m):null
@@ -183,7 +184,7 @@ function detail(){
 }
 function render(){
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.view===state.view))
- if(state.view==='detail')detail();else if(state.view==='obz')objectives();else if(state.view==='portfolio')portfolio();else if(state.view==='painel')monthlyDashboard();else dashboard()
+ if(state.view==='lancamentos')entryDashboard();else if(state.view==='detail')detail();else if(state.view==='obz')objectives();else if(state.view==='portfolio')portfolio();else if(state.view==='painel')monthlyDashboard();else dashboard()
 }
 function log(k,text){return [...(k.log||[]),{text:(KpiStore.profile().name||'Usuário interno')+' · '+text,date:new Date().toISOString()}]}
 function readNumber(value){
@@ -205,6 +206,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('button')
  if(!b)return
  const d=b.dataset
+ if(d.entryId){openQuick(d.entryId,Number(d.entryMonth));return}
  if(d.analyze){assistantMonth=null;previousView=state.view;previousYear=state.year;state.id=d.analyze;state.view='detail';state.tab='recommendations';recommendationMonth=Number(monthly.month);render();window.scrollTo(0,0);return}
  if('refresh' in d){location.reload();return}
  if(d.view){Object.assign(state,{view:d.view,division:'',objective:'',query:''});render()}
@@ -353,6 +355,8 @@ function matrixNumber(raw){
  try{const clean=String(raw).replace(/R\$|%|\s/g,'');return readNumber(/^[-+]?\d{1,3}(\.\d{3})+$/.test(clean)?clean.replaceAll('.',''):clean)}catch{return null}
 }
 function eligibleActual(m){
+ const financial=records.find(k=>k.id===m.id&&k.active),margin=financial?Metrics.annualMargin(financial,records,2027):null;
+ if(margin)return {final:margin.complete?margin.actual:null,partial:margin.complete?null:margin.actual};
  if(penetrationSources[m.id]){
  const numerator=records.find(k=>k.id===penetrationSources[m.id]&&k.active)
  const denominator=records.find(k=>k.id==='MAT-2'&&k.active)
@@ -509,22 +513,20 @@ function specFields(k){
  const textField=(key,label,value)=>'<label class="wide">'+label+'<textarea name="'+key+'" rows="3">'+h(value)+'</textarea></label>'
  return '<label class="wide">Meta oficial 2027<input name="goal2027" value="'+h(spec.goal)+'" '+(official?'readonly':'')+'></label>'+
  textField('desc','Descrição do indicador',descriptionOf(k,spec))+
- textField('calcBasis','Base de cálculo',k.calcBasis??spec.basis)+
+ textField('calcBasis','Base de cálculo',Metrics.calculationSpec(k,Number(state.year))?.basis??k.calcBasis??spec.basis)+
+ (Metrics.calculationSpec(k,Number(state.year))?.kind==='margin'?'<p class="wide muted">A margem anual usa o faturamento e os custos somados dos meses completos, sem média simples dos percentuais. O fechamento exige os 12 meses informados.</p>':'')+
  (spec.reference?'<p class="wide muted">'+h(spec.reference)+'</p>':'')
 }
 function indicatorProfile(k){
  const spec=indicatorSpec(k)
  return sourceNotice(k)+'<section class="notice indicator-spec"><div><h3>Meta 2027</h3><p><strong>'+h(spec.goal||'A definir')+'</strong></p><small>'+h(spec.origin)+'</small></div>'+
  '<div><h3>Descrição do indicador</h3><p>'+h(descriptionOf(k,spec)??'A preencher na configuração.')+'</p></div>'+
- '<div><h3>Base de cálculo</h3><p>'+h(k.calcBasis??spec.basis??'A preencher na configuração.')+'</p></div>'+
+ '<div><h3>Base de cálculo</h3><p>'+h(Metrics.calculationSpec(k,Number(state.year))?.basis??k.calcBasis??spec.basis??'A preencher na configuração.')+'</p></div>'+
  (spec.reference?'<div class="wide"><small>'+h(spec.reference)+'</small></div>':'')+'</section>'
 }
 function calculatedSeries(k){
- const m=matrixById[k.id]
- const link=(id,label)=>'<button class="lnk btn" data-open="'+id+'" data-year="2027">'+label+'</button>'
- const rows=monthlyPairs(k,2027);
- return '<div class="cards"><div class="card">Meta oficial 2027<b>'+h(m.target)+'</b></div><div class="card">Realizado 2027<b>'+matrixActual(m)+'</b></div></div>'+
- '<div class="toolbar">'+link(penetrationSources[m.id],'Abrir associados usuários')+link('MAT-2','Abrir carteira ativa da CDL')+'</div><p class="notice">'+h(k.monthlyTarget2027?.basis||'Metas calculadas pela relação de usuários e carteira ativa.')+'</p><div class="scroll"><table><thead><tr><th>Competência</th><th>Meta (%)</th><th>Realizado (%)</th></tr></thead><tbody>'+rows.map((p,i)=>'<tr><td>'+allMonths[i]+'</td><td>'+percent(p[0])+'</td><td>'+percent(p[1])+'</td></tr>').join('')+'</tbody></table></div>'
+ const y=Number(state.year),spec=Metrics.calculationSpec(k,y),rows=pairs(k,y);
+ return '<div class="notice"><strong>Realizado calculado pelas bases</strong><p>'+h(spec.basis)+'</p></div><div class="scroll"><table><thead><tr><th>Competência</th><th>Meta</th><th>Realizado</th><th></th></tr></thead><tbody>'+rows.map((p,i)=>'<tr><td>'+allMonths[i]+'</td><td>'+h(measure(k,p[0]))+'</td><td>'+h(measure(k,p[1]))+'</td><td><button class="btn" data-entry-id="'+h(k.id)+'" data-entry-month="'+i+'">Lançar bases de '+months[i]+'</button></td></tr>').join('')+'</tbody></table></div>';
 }
 
 const strategicSchedule=boot.catalog.schedule;
@@ -542,16 +544,8 @@ function goalPlan(k){
  const total=Math.round(target*precision), base=Math.trunc(total/12), remainder=total-12*base
  return Array.from({length:12},(_,i)=>(base+(i<Math.abs(remainder)?Math.sign(remainder):0))/precision)
 }
-function monthlyPairs(k,year){
- if(Number(year)!==2027||!penetrationSources[k.id])return pairs(k,year)
- const numerator=records.find(r=>r.id===penetrationSources[k.id]&&r.active)
- const denominator=records.find(r=>r.id==='MAT-2'&&r.active)
- return months.map((_,i)=>{
- const n=numerator?pairs(numerator,year)[i][1]:null
- const d=denominator?pairs(denominator,year)[i][1]:null
- return [pairs(k,year)[i][0],n!=null&&d>0?100*n/d:null]
- })
-}
+function monthlyPairs(k,year){return pairs(k,year)}
+
 const monthly={month:'0',scope:'all',filter:'',focus:null}
 const statusNames={good:'Meta atingida',near:'Na tolerância',bad:'Fora da tolerância',neutral:'Histórico Scopi',pending:'Sem lançamento',noGoal:'Sem meta mensal'}
 function monthEntry(k,y,month){
@@ -592,9 +586,72 @@ function monthlyDashboard(){
  (selected?'<div class="content"><label>Indicador do gráfico <select class="bi-select" data-bi="focus">'+opts(shown.map(e=>[e.k.id,e.k.name]),selected.k.id)+'</select></label>'+monthPlot(selected.k,year)+'</div>':'<div class="empty">Nenhum indicador nesse recorte.</div>')+'</section>'+
  '<section class="panel bi-summary"><div class="panelhead"><h2>Situação em '+months[index]+'</h2></div><div class="content">'+Object.entries(statusNames).map(([tone,label])=>'<button class="bi-bar" data-tone="'+tone+'" aria-pressed="'+(monthly.filter===tone)+'"><span>'+label+'</span><b>'+counts[tone]+'</b><span class="bi-track"><span class="bi-fill '+tone+'" style="width:'+100*counts[tone]/Math.max(entries.length,1)+'%"></span></span></button>').join('')+'</div></section></div>'+
  '<section class="panel"><div class="panelhead"><h2>Detalhe da competência</h2><span class="muted">'+shown.length+' indicadores</span></div><div class="scroll"><table class="portfolio-table"><thead><tr><th>Indicador</th><th>Meta do mês</th><th>Realizado no mês</th><th>Realizado ÷ meta</th><th>Meta 2027</th><th>Situação</th></tr></thead><tbody>'+
- shown.map(({k,pair,tone,result})=>'<tr><td>'+point(k,k.name)+'<div class="muted">'+h(k.division)+(k.monthlyTarget2027?.kind==='cumulative'?' · Acumulado desde janeiro':k.monthlyTarget2027?.kind==='stock'?' · Carteira no fechamento':'')+'</div></td><td>'+h(measure(k,pair[0]))+'</td><td>'+h(measure(k,pair[1]))+'</td><td>'+percent(result)+'</td><td>'+h(indicatorSpec(k).goal||'—')+'</td><td><span class="chip '+(tone==='noGoal'||tone==='pending'?'neutral':tone)+'">'+statusNames[tone]+'</span>'+(['near','bad'].includes(tone)?'<button class="btn rec-analyze" data-analyze="'+h(k.id)+'">Analisar desvio</button>':'')+'</td></tr>').join('')+
+ shown.map(({k,pair,tone,result})=>'<tr><td>'+point(k,k.name)+'<div class="muted">'+h(k.division)+(k.monthlyTarget2027?.kind==='cumulative'?' · Acumulado desde janeiro':k.monthlyTarget2027?.kind==='stock'?' · Carteira no fechamento':'')+'</div></td><td>'+h(measure(k,pair[0]))+'</td><td>'+'<button class="link" data-entry-id="'+h(k.id)+'" data-entry-month="'+index+'">'+h(pair[1]==null?'+ Lançar':measure(k,pair[1]))+'</button></td><td>'+percent(result)+'</td><td>'+h(indicatorSpec(k).goal||'—')+'</td><td><span class="chip '+(tone==='noGoal'||tone==='pending'?'neutral':tone)+'">'+statusNames[tone]+'</span>'+(['near','bad'].includes(tone)?'<button class="btn rec-analyze" data-analyze="'+h(k.id)+'">Analisar desvio</button>':'')+'</td></tr>').join('')+
  '</tbody></table></div><div class="foot">Os filtros atualizam os cartões, o gráfico e a lista. Clique no nome para abrir a ficha e lançar valores.</div></section>'
 }
+
+const entryFilters={service:'',query:'',pending:false,month:0};
+let quick=null,quickBusy=false;
+const entryDialog=document.createElement('dialog');entryDialog.id='quickEntry';entryDialog.setAttribute('aria-labelledby','quickTitle');document.body.append(entryDialog);
+function entryPool(){
+ return records.filter(k=>k.active!==false&&!(Number(state.year)>=2027&&k.targetIndicator2027)&&(!k.legacy||pairs(k,state.year).some(p=>p.some(v=>v!=null)))&&(!entryFilters.service||matrixById[k.id]?.service===entryFilters.service)&&normalize(k.name).includes(normalize(entryFilters.query))&&(!entryFilters.pending||pairs(k,state.year)[entryFilters.month][1]==null)).sort((a,b)=>String(matrixById[a.id]?.service||'ZZ'+a.division).localeCompare(String(matrixById[b.id]?.service||'ZZ'+b.division))||(matrixById[a.id]?.row??999)-(matrixById[b.id]?.row??999)||a.name.localeCompare(b.name));
+}
+function entryCell(k,month){
+ const pair=pairs(k,state.year)[month],fact=Metrics.actualFact(k,records,Number(state.year),month),tone=status(k,ratio(pair),true,pair);
+ return '<button class="entry-cell '+(pair[1]==null?'none':tone)+'" data-entry-id="'+h(k.id)+'" data-entry-month="'+month+'" aria-label="Lançar '+h(k.name)+' em '+allMonths[month]+'"><strong>'+h(pair[1]==null?'+ Lançar':measure(k,pair[1]))+'</strong><small>Meta '+h(measure(k,pair[0]))+'</small>'+(fact.spec?'<small>'+(fact.mode==='legacy'?'Anterior manual':'Calculado pelas bases')+'</small>':'')+'</button>';
+}
+function entryDashboard(){
+ const pool=entryPool(),groups=pool.reduce((out,k)=>{const name=matrixById[k.id]?.name||k.division||'Outros';(out[name]??=[]).push(k);return out},{}),services=[...new Map(portfolioRows.map(m=>[m.service,[m.service,m.name]])).values()];
+ app.innerHTML='<section class="intro"><div><small>Lançamento mensal</small><h1>Lançamentos</h1><p>Clique no mês de qualquer indicador. Salve e avance sem sair deste painel.</p></div><span class="tag">'+pool.length+' indicadores</span></section>'+
+ '<section class="panel"><div class="panelhead"><div class="controls"><label>Ano <select data-filter="year">'+opts(years(),state.year)+'</select></label><label>Serviço <select data-entry-filter="service">'+opts([['','Todos os serviços'],...services],entryFilters.service)+'</select></label><input data-entry-filter="query" aria-label="Buscar indicador para lançamento" placeholder="Buscar indicador" value="'+h(entryFilters.query)+'"><label class="check"><input type="checkbox" data-entry-filter="pending" '+(entryFilters.pending?'checked':'')+'> Apenas sem realizado em</label><select data-entry-filter="month" aria-label="Mês para pendências">'+opts(allMonths.map((m,i)=>[i,m]),entryFilters.month)+'</select></div></div>'+
+ '<div class="entry-scroll"><table class="entry-matrix"><thead><tr><th>Indicador / responsável</th>'+months.map(m=>'<th>'+m+'</th>').join('')+'</tr></thead><tbody>'+Object.entries(groups).map(([name,rows])=>'<tr class="entry-group"><th colspan="13">'+h(name)+'</th></tr>'+rows.map(k=>'<tr><th><button class="link" data-open="'+h(k.id)+'">'+h(k.name)+'</button><small>'+h(assignees.find(u=>u.id===k.assignedUserId)?.name||k.coord||k.owner||'Responsável a definir')+'</small></th>'+months.map((_,i)=>'<td>'+entryCell(k,i)+'</td>').join('')+'</tr>').join('')).join('')+(!pool.length?'<tr><td colspan="13" class="empty">Nenhum indicador nesse recorte.</td></tr>':'')+'</tbody></table></div><div class="foot">Valores realizados e metas na unidade de cada indicador. Percentuais calculados abrem os dados de origem. Os filtros e a posição no painel são preservados ao salvar.</div></section>';
+}
+function closeQuick(){if(quickBusy)return;const id=quick?.id,month=quick?.month;quick=null;entryDialog.close();publishAssistantContext();app.querySelector('[data-entry-id="'+CSS.escape(id||'')+'"][data-entry-month="'+month+'"]')?.focus({preventScroll:true})}
+function openQuick(id,month,order=null){
+ if(quickBusy)return;
+ const original=records.find(k=>k.id===id);if(!original)return;
+ const k=Metrics.canonical(original,records,Number(state.year));
+ quick={id:k.id,month:Number(month),year:Number(state.year),order:order||entryPool().map(x=>x.id)};
+ const spec=Metrics.calculationSpec(k,quick.year),fields=spec?.fields||[{id:k.id,label:'Realizado',kind:'actual',unit:k.unit||'',integer:['MAT-2','MAT-7','MAT-14','MAT-20'].includes(k.id)}];quick.fields=fields;
+ const next=quick.order.indexOf(k.id)<quick.order.length-1;
+ entryDialog.innerHTML='<form id="quickForm"><div class="quick-head"><div><small>'+allMonths[quick.month]+' de '+quick.year+'</small><h2 id="quickTitle">'+h(k.name)+'</h2></div><button type="button" data-quick-close aria-label="Fechar lançamento">×</button></div><div class="quick-body"><p>Meta da competência: <strong>'+h(measure(k,pairs(k,quick.year)[quick.month][0]))+'</strong></p>'+(spec?'<p class="notice"><strong>Cálculo automático</strong><br>'+h(spec.basis)+'</p>':'<p class="muted">Informe o resultado. A meta planejada permanece no cadastro.</p>')+
+ '<div class="quick-fields">'+fields.map((f,i)=>{const source=records.find(r=>r.id===f.id),value=Metrics.fieldValue(f,records,quick.year,quick.month),editable=source&&KpiStore.canEdit(f.id)&&!locked(source,quick.year,quick.month);return '<label>'+h(f.label)+(f.unit?' ('+h(f.unit)+')':'')+'<input data-quick-field="'+i+'" inputmode="decimal" autocomplete="off" value="'+(value==null?'':h(String(value).replace('.',',')))+'" '+(editable?'':'disabled')+'><small>'+h(source?.name||'Origem indisponível')+(editable?'':' · Consulte o responsável ou o bloqueio da competência.')+'</small></label>'}).join('')+'</div><div class="quick-result" id="quickPreview" aria-live="polite"></div><p class="muted">Vazio significa ausência de lançamento. Zero é um valor informado. Ao salvar, os indicadores que usam essas bases são recalculados.</p><p id="quickError" class="status" role="alert"></p></div><div class="quick-footer"><button class="btn" type="button" data-quick-close>Cancelar</button><button class="btn primary" type="submit" name="save">Salvar</button>'+(next?'<button class="btn primary" type="submit" name="next">Salvar e próximo indicador</button>':'')+'</div></form>';
+ entryDialog.querySelectorAll('[data-quick-close]').forEach(b=>b.onclick=closeQuick);entryDialog.querySelector('#quickForm').onsubmit=saveQuick;entryDialog.querySelectorAll('[data-quick-field]').forEach(f=>f.oninput=()=>{previewQuick();publishAssistantContext()});
+ previewQuick();if(!entryDialog.open)entryDialog.showModal();entryDialog.querySelector('input:not(:disabled)')?.focus();publishAssistantContext();
+}
+function quickDraft(){
+ const entries=new Map();
+ for(const [i,field]of quick.fields.entries()){
+  const input=entryDialog.querySelector('[data-quick-field="'+i+'"]'),before=Metrics.fieldValue(field,records,quick.year,quick.month),value=input.disabled?before:readNumber(input.value);
+  if(value!=null&&(field.integer&&(!Number.isInteger(value)||value<0)||field.kind==='input'&&value<0||Math.abs(value)>1e15))throw Error(field.integer?'Informe uma quantidade inteira não negativa.':'Informe um valor válido e não negativo para o componente.');
+  if(value===before)continue;
+  const entry=entries.get(field.id)||{id:field.id};if(field.kind==='input')entry.inputs={...entry.inputs,[field.key]:value};else entry.actual=value;entries.set(field.id,entry);
+ }
+ const list=[...entries.values()],working=Metrics.applyEntriesPreview(records,list,quick.year,quick.month,quick.id),k=working.find(r=>r.id===quick.id),fact=Metrics.actualFact(k,working,quick.year,quick.month);
+ if(fact.spec?.kind==='penetration'&&fact.values.every(v=>v!=null)&&fact.values[0]>fact.values[1])throw Error('A quantidade de associados usuários não pode superar a base total de associados na mesma competência.');
+ return{entries:list,working,fact};
+}
+function previewQuick(){
+ if(!quick)return;
+ const error=entryDialog.querySelector('#quickError');error.textContent='';
+ try{const {fact}=quickDraft(),k=records.find(r=>r.id===quick.id);entryDialog.querySelector('#quickPreview').textContent=(fact.spec?'Realizado calculado: ':'Realizado: ')+measure(k,fact.actual)+(fact.mode==='missing'?' · Preencha as bases. O denominador deve ser maior que zero.':fact.mode==='legacy'?' · Valor anterior manual. Informe os componentes para adotar o cálculo automático.':'');return true}catch(e){error.textContent=e.message;entryDialog.querySelector('#quickPreview').textContent='Confira os campos.';return false}
+}
+async function saveQuick(event){
+ event.preventDefault();if(quickBusy||!quick)return;const current=quick;
+ try{
+  const {entries}=quickDraft();quickBusy=true;entryDialog.querySelectorAll('button,input').forEach(e=>e.disabled=true);entryDialog.querySelector('#quickError').textContent='Salvando…';
+  const rows=await KpiStore.saveEntries(entries,current.year,current.month);const updates=new Map(rows.map(r=>[r.id,r]));records=records.map(r=>updates.get(r.id)||r);for(const row of rows)auditCache.delete(row.id);
+  const scroll=app.querySelector('.entry-scroll,.scroll'),position=scroll?{top:scroll.scrollTop,left:scroll.scrollLeft}:null,pageY=window.scrollY;
+  render();const refreshed=app.querySelector('.entry-scroll,.scroll');if(position&&refreshed){refreshed.scrollTop=position.top;refreshed.scrollLeft=position.left}window.scrollTo(0,pageY);
+  quickBusy=false;
+  if(event.submitter?.name==='next'){const index=current.order.indexOf(current.id),next=current.order[index+1];if(next){openQuick(next,current.month,current.order);notify(entries.length?'Lançamento salvo. Próximo indicador.':'Sem alterações. Próximo indicador.');return}}
+  closeQuick();notify(entries.length?'Lançamento salvo. Percentuais atualizados pelas bases.':'Sem alterações.');
+ }catch(error){quickBusy=false;if(quick){openQuickRestore();entryDialog.querySelector('#quickError').textContent=error.message}}
+}
+function openQuickRestore(){entryDialog.querySelectorAll('button').forEach(e=>e.disabled=false);for(const [i,field]of quick.fields.entries()){const source=records.find(r=>r.id===field.id);entryDialog.querySelector('[data-quick-field="'+i+'"]').disabled=!source||!KpiStore.canEdit(field.id)||locked(source,quick.year,quick.month)}}
+entryDialog.addEventListener('cancel',event=>{event.preventDefault();closeQuick()});
+document.addEventListener('change',event=>{const key=event.target.dataset.entryFilter;if(key&&key!=='query'){entryFilters[key]=key==='pending'?event.target.checked:key==='month'?Number(event.target.value):event.target.value;entryDashboard()}});
+document.addEventListener('input',event=>{if(event.target.dataset.entryFilter==='query'){const cursor=event.target.selectionStart;entryFilters.query=event.target.value;entryDashboard();const field=app.querySelector('[data-entry-filter="query"]');field.focus();field.setSelectionRange(cursor,cursor)}});
 
 function goalPlanNotice(k){
  const [,mode]=scheduleFor(k)||[]
@@ -666,17 +723,18 @@ new MutationObserver(applyPermissions).observe(app,{childList:true,subtree:true}
 const usersResult=await KpiStore.users();
 assignees=usersResult;
 
-const RecEngine=await import('./recommendation-engine.mjs?v=20261228');
+const RecEngine=await import('./recommendation-engine.mjs?v=20261229-entry1');
 let assistantMonth=null;
 window.getKpiAssistantContext=()=>{
  const focusId=app.querySelector('[data-bi=focus]')?.value||monthly.focus;
- const k=state.view==='detail'?find():state.view==='painel'?records.find(x=>x.id===focusId):null;
- const month=state.view==='painel'?Number(monthly.month):state.tab==='recommendations'&&state.view==='detail'?(recommendationMonth??Number(monthly.month)):(assistantMonth??Number(monthly.month));
- let liveRows=null,invalid=false;
- if(k&&state.view==='detail'&&state.tab==='series'&&app.querySelector('#series')){
+ const k=quick?records.find(x=>x.id===quick.id):state.view==='detail'?find():state.view==='painel'?records.find(x=>x.id===focusId):null;
+ const month=quick?quick.month:state.view==='painel'?Number(monthly.month):state.tab==='recommendations'&&state.view==='detail'?(recommendationMonth??Number(monthly.month)):(assistantMonth??Number(monthly.month));
+ let liveRows=null,liveEntries=null,invalid=false;
+ if(quick){try{const draft=quickDraft();if(draft.entries.length)liveEntries=draft.entries}catch{invalid=true}}
+ if(!quick&&k&&state.view==='detail'&&state.tab==='series'&&app.querySelector('#series')){
   try{const rows=pairs(k,state.year).map((pair,i)=>pair.map((value,j)=>{const el=app.querySelector('[name="value-'+i+'-'+j+'"]');return el&&!el.disabled?readNumber(el.value):value}));if(JSON.stringify(rows)!==JSON.stringify(pairs(k,state.year)))liveRows=rows}catch{invalid=true}
  }
- return {indicatorId:k?.id||null,indicatorName:k?.name||null,serviceCode:matrixById[k?.id]?.service||null,year:Number(state.year),month,view:state.view,tab:state.tab,liveRows,invalid,services:[...new Map(portfolioRows.map(m=>[m.service,{code:m.service,name:m.name}])).values()]};
+ return {indicatorId:k?.id||null,indicatorName:k?.name||null,serviceCode:matrixById[k?.id]?.service||null,year:Number(state.year),month,view:state.view,tab:state.tab,liveRows,liveEntries,invalid,services:[...new Map(portfolioRows.map(m=>[m.service,{code:m.service,name:m.name}])).values()]};
 };
 let assistantContextTimer;
 function publishAssistantContext(){clearTimeout(assistantContextTimer);assistantContextTimer=setTimeout(()=>{if(window.parent!==window)window.parent.dispatchEvent(new CustomEvent('cdl-kpi-context-change'));},80)}

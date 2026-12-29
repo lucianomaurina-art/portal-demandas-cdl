@@ -1,19 +1,13 @@
+import {actualFact,canonical} from './calculations.mjs?v=20261229-entry1';
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 export function analyzeDeviation(record, records, year, month) {
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 0 || month > 11) throw new Error('Competência inválida.');
-  let source = record;
-  if (year === 2027 && record.targetIndicator2027) source = records.find(k => k.id === record.targetIndicator2027) || record;
-  const pair = source.years?.[year]?.[month] || [null,null];
-  const target = pair[0];
-  let actual = pair[1];
-  const numeratorId = { 'MAT-8':'MAT-7', 'MAT-13':'MAT-14', 'MAT-19':'MAT-20' }[source.id];
-  if (year === 2027 && numeratorId) {
-    const numerator = records.find(k => k.id === numeratorId)?.years?.[year]?.[month]?.[1];
-    const denominator = records.find(k => k.id === 'MAT-2')?.years?.[year]?.[month]?.[1];
-    actual = finite(numerator) && finite(denominator) && denominator > 0 ? 100*numerator/denominator : null;
-  }
-  const fingerprint = JSON.stringify([source.id,year,month,target,actual,source.pol||'up',source.tol??10]);
-  const facts = {indicatorId:source.id,year,month,target,actual,fingerprint};
+  const source=canonical(record,records,year);
+  const target=source.years?.[year]?.[month]?.[0]??null;
+  const calculation=actualFact(source,records,year,month);
+  const actual=calculation.actual;
+  const fingerprint = JSON.stringify([source.id,year,month,target,actual,source.pol||'up',source.tol??10,...(calculation.spec?[calculation.values,calculation.mode]:[])]);
+  const facts = {indicatorId:source.id,year,month,target,actual,fingerprint,...(calculation.spec?{calculation:{mode:calculation.mode,basis:calculation.spec.basis,components:calculation.spec.fields.map((f,i)=>({indicatorId:f.id,label:f.label,value:calculation.values[i],unit:f.unit}))}}:{})};
   if (!finite(actual)) return {...facts,state:'missing_actual'};
   if (!finite(target)) return {...facts,state:'missing_target'};
   const gap = (source.pol === 'down' ? actual-target : target-actual);

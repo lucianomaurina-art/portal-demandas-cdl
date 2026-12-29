@@ -5,7 +5,7 @@ import {KNOWLEDGE,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,isUsageQuestion,manu
 const ui=readFileSync(new URL('../kpis/index.html',import.meta.url),'utf8');
 test('lançamento usa rótulos reais e exige confirmação da série',()=>{
  const a=knowledgeFor('kpis','Como lançar o dado realizado do indicador?')[0],answer=formatHelp([a]);assert.equal(a.id,'kpis-lancar');
- for(const label of ['Séries e lançamento','Realizado','Salvar série','Série salva.']){assert.ok(answer.includes(label));assert.ok(ui.includes(label),'rótulo mudou na tela: '+label)}
+ for(const label of ['Lançamentos','Séries e lançamento','Realizado','Salvar série','Salvar e próximo indicador','Série salva.']){assert.ok(answer.includes(label));assert.ok(ui.includes(label),'rótulo mudou na tela: '+label)}
  assert.match(answer,/Zero é um resultado válido/);assert.match(answer,/não salva o resultado/);
 });
 test('procedimentos distinguem responsável, bloqueio, fórmula e API',()=>{

@@ -5,7 +5,7 @@ const work=await Deno.makeTempDir({prefix:'cdl-assistant-tests-'});
 const stub=new URL('./fixtures/supabase-stub.ts',import.meta.url).href;
 const core=new URL('../assistant/core.mjs',import.meta.url).href;
 const engine=new URL('../kpis/recommendation-engine.mjs',import.meta.url).href;
-const local=original.replace('https://esm.sh/@supabase/supabase-js@2.49.4',stub).replace('../../../assistant/core.mjs',core).replace('../../../kpis/recommendation-engine.mjs',engine).replace('../../../assistant/kpi-scope.mjs',new URL('../assistant/kpi-scope.mjs',import.meta.url).href).replace('Deno.serve(async (req:Request)=>{','export async function handler(req:Request){').replace(/\}\);\s*$/,'}');
+const local=original.replace('https://esm.sh/@supabase/supabase-js@2.49.4',stub).replace('../../../assistant/core.mjs',core).replace('../../../kpis/recommendation-engine.mjs',engine).replace('../../../assistant/kpi-scope.mjs',new URL('../assistant/kpi-scope.mjs',import.meta.url).href).replace('../../../kpis/calculations.mjs',new URL('../kpis/calculations.mjs',import.meta.url).href).replace('Deno.serve(async (req:Request)=>{','export async function handler(req:Request){').replace(/\}\);\s*$/,'}');
 await Deno.writeTextFile(work+'/handler.ts',local);
 const {handler}=await import('file://'+work+'/handler.ts');
 await Deno.remove(work,{recursive:true});

@@ -35,3 +35,11 @@ Não há indexação automática do código inteiro, armazenamento vetorial, mem
 Documentos aprovados da CDL podem entrar em uma coleção separada com módulo, responsável, versão, vigência, status de aprovação e nível de acesso. Somente então convém adicionar busca textual/vetorial por trechos. A recuperação deve filtrar permissões e vigência antes de enviar trechos ao modelo. Cada resposta deve citar documento e versão. Procedimentos de tela continuam vinculados à versão do software; valores e permissões continuam consultados no banco.
 
 Memória persistente, se necessária, deve guardar somente preferências explícitas e confirmações aprovadas, com autoria, edição e exclusão. Não deve guardar metas financeiras, permissões ou respostas geradas como se fossem fatos atuais.
+
+## Lançamento rápido e percentuais (2026-12-29.2)
+
+A tela inicial de KPIs é Lançamentos. Cada célula indicador/mês abre uma janela com realizado ou componentes. Salvar retorna à posição do painel; Salvar e próximo indicador mantém a competência e segue a ordem da lista. A função SQL `save_kpi_entries` grava até três origens em uma transação, com RLS, versão esperada, bloqueios de competência e auditoria. Metas e responsáveis não são alterados por essa função.
+
+`kpis/calculations.mjs` é a fonte compartilhada dos cálculos: participação por associados usuários/total; inadimplência por valor atrasado/faturamento mensal; margem por (faturamento − custos diretos)/faturamento. O faturamento é lido do indicador de receita do serviço. Dados ausentes e denominadores não positivos não geram percentual. Percentuais manuais históricos são preservados até adoção dos componentes na competência. Outras taxas mantêm seus critérios atuais.
+
+A função de cálculos deve acompanhar o deploy das funções de análise; prévias com `liveEntries` nunca gravam bases. O manual precisa ser revisto junto da interface, usando a versão 2026-12-29.2.

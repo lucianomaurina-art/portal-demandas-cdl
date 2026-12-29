@@ -1,6 +1,6 @@
 /** @type {Record<string,string>} */
 export const MODULES={demandas:'Demandas',ideias:'Banco de ideias',compras:'Compras',obz:'Orçamento base zero',kpis:'KPIs',todos:'Todos os módulos'};
-export {HELP,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from './knowledge.mjs?v=20261229-kb1';
+export {HELP,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from './knowledge.mjs?v=20261229-entry1';
 /** @type {Record<string,Record<string,number>>} */
 export const DRAFT_FIELDS={
  demandas:{owner_id:36,description:1500,expected_result:800,deadline:10,priority:20,nucleus:100,sector:100,notes:650},
@@ -25,7 +25,7 @@ export function normalizeQuery(input){
  const year=Number(input.year),month=input.month==null||input.month===''?null:Number(input.month);
  if(!Number.isInteger(year)||year<2020||year>2100||month!==null&&(!Number.isInteger(month)||month<0||month>11))throw new Error('Competência inválida.');
  if(input.kpiFocus!=null&&!['current','service','all'].includes(input.kpiFocus))throw new Error('Foco de KPI inválido.');
- return {module,mode,question,year,month,...(input.kpiFocus?{kpiFocus:input.kpiFocus,indicatorId:typeof input.indicatorId==='string'?input.indicatorId.slice(0,80):null,serviceCode:typeof input.serviceCode==='string'?input.serviceCode.slice(0,80):null,liveRows:input.liveRows??null}:{}),centerId:typeof input.centerId==='string'?input.centerId.slice(0,80):null,lineId:typeof input.lineId==='string'?input.lineId.slice(0,80):null};
+ return {module,mode,question,year,month,...(input.kpiFocus?{kpiFocus:input.kpiFocus,indicatorId:typeof input.indicatorId==='string'?input.indicatorId.slice(0,80):null,serviceCode:typeof input.serviceCode==='string'?input.serviceCode.slice(0,80):null,liveRows:input.liveRows??null,liveEntries:input.liveEntries??null}:{}),centerId:typeof input.centerId==='string'?input.centerId.slice(0,80):null,lineId:typeof input.lineId==='string'?input.lineId.slice(0,80):null};
 }
 /** @param {Array<number|string|null|undefined>} values @param {number|null} month */
 export function sumMonths(values,month=null){return (month===null?(values||[]):[(values||[])[month]]).reduce((n,v)=>n+(Number.isFinite(Number(v))?Number(v):0),0);}
