@@ -1,11 +1,11 @@
 /** Reviewed procedures, shipped with the application. Never ingest chat replies as policy. */
-export const KNOWLEDGE_VERSION='2026-12-29.2';
+export const KNOWLEDGE_VERSION='2026-12-29.3';
 const portal='https://lucianomaurina-art.github.io/portal-demandas-cdl/';
 const article=(id,module,title,terms,steps,notes,implementation)=>({id,module,title,terms,steps,notes,implementation,version:KNOWLEDGE_VERSION,reviewedAt:'2026-12-29',url:portal+'assistant/manual.html#'+id});
 export const KNOWLEDGE=[
  article('kpis-lancar','kpis','Lançar o realizado mensal de um indicador',['lanc','realizado','preench','inser','registr','dado','salv','resultado'],[
   'Abra KPIs da CDL → Lançamentos. O painel mostra os indicadores organizados por serviço, com os meses lado a lado.',
-  'Confira o Ano e clique diretamente na célula do mês do indicador desejado. Não é preciso abrir uma ficha para cada lançamento.',
+  'Confira o Ano. Se desejar, combine os filtros Serviço e Responsável pelo lançamento para ver apenas os indicadores da pessoa e do serviço. Clique diretamente na célula do mês do indicador desejado. Não é preciso abrir uma ficha para cada lançamento.',
   'Na janela de lançamento, informe o Realizado. Para um percentual calculado, informe as bases exibidas: usuários e total de associados, valor em atraso e faturamento, ou custos diretos e faturamento. A Meta permanece visível e não é alterada pelo lançamento.',
   'Use a unidade da ficha. Nos percentuais manuais, 25 significa 25%; nos automáticos, informe os componentes. Aceita vírgula decimal, como 25,50. Zero é um resultado válido; campo vazio significa ausência de lançamento.',
   'Clique em Salvar para voltar ao mesmo lugar no painel, ou em Salvar e próximo indicador para continuar no mesmo mês. Digitar, sair do campo ou pedir análise ao chat não salva o resultado.',
@@ -15,7 +15,7 @@ export const KNOWLEDGE=[
   'Abra a ficha do indicador e a aba Configuração.',
   'Em Coordenador / responsável mensal, selecione a pessoa na lista de usuários ativos do Supabase.',
   'Clique em Salvar cadastro. A pessoa atribuída poderá preencher os resultados mensais desse indicador.'
- ],['A atribuição é feita por gestores ou administradores. A lista usa os usuários ativos cadastrados no portal; escrever um nome em texto livre não cria uma atribuição.'],['kpis/index.html: assigneeControl(), submit #config','kpis/store.js: users(), save()']),
+ ],['A atribuição é feita por gestores ou administradores. A lista usa usuários ativos do portal. Em Lançamentos, o botão Atualizar responsáveis pelo OBZ vincula os 40 indicadores de serviços aos usuários responsáveis pelos respectivos pacotes de 2027. Os estratégicos são definidos por objetivo, separadamente.'],['kpis/index.html: assigneeControl(), submit #config','kpis/store.js: users(), save()']),
  article('kpis-bloqueio','kpis','Campo desabilitado ou competência fechada',['bloque','desabilit','fechada','permiss','nao consigo','cinza'],[
   'Confira se entrou com um usuário interno ativo.',
   'Na Configuração do indicador, confira o Coordenador / responsável mensal. O usuário atribuído, gestores e administradores têm permissão de edição.',

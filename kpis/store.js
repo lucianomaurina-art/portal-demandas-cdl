@@ -61,6 +61,18 @@ window.KpiStore = (() => {
       return rows.map(row=>({...row.payload,assignedUserId:row.owner_id||null}));
     }finally{saving=false}
   }
+  async function syncObzOwners(){
+    if(!manager())throw new Error('Somente gestores podem vincular os responsáveis.');
+    if(saving)throw new Error('Aguarde a gravação em andamento.');
+    saving=true;
+    try{
+      const result=await client.rpc('sync_kpi_obz_owners',{p_year:2027});
+      if(result.error)throw new Error(result.error.message);
+      const rows=await check(await client.from('kpi_records').select('id,payload,version,owner_id').order('id'));
+      versions=new Map(rows.map(r=>[r.id,r.version]));owners=new Map(rows.map(r=>[r.id,r.owner_id]));
+      return {updated:Number(result.data?.updated||0),records:rows.map(r=>({...r.payload,assignedUserId:r.owner_id||null}))};
+    }finally{saving=false}
+  }
   async function related() {
     const jobs = [
       ['demand',client.from('demands').select('id,protocol,description,status').eq('active',true).order('created_at',{ascending:false}).limit(500)],
@@ -102,5 +114,5 @@ window.KpiStore = (() => {
     const demands=await check(await client.from('demands').select('id,protocol,description,status,deadline').in('id',links.map(l=>l.demand_id)));
     return links.map(l=>({...l,demand:demands.find(d=>d.id===l.demand_id)}));
   }
-  return {boot,save,saveEntries,related,audit,users,aiStatus,analyzeAI,createActionDemand,actionLinks,canEdit,manager,profile:()=>profile};
+  return {boot,save,saveEntries,syncObzOwners,related,audit,users,aiStatus,analyzeAI,createActionDemand,actionLinks,canEdit,manager,profile:()=>profile};
 })();

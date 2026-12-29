@@ -1,5 +1,5 @@
 import {attachVoice} from './voice.mjs?v=20261229-voice';
-import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields,knowledgeFor,formatHelp,manualSources,KNOWLEDGE_VERSION} from './core.mjs?v=20261229-entry1';
+import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields,knowledgeFor,formatHelp,manualSources,KNOWLEDGE_VERSION} from './core.mjs?v=20261229-owner1';
 const adapter=window.CDLAssistantAdapter;
 if(adapter)mount();
 function mount(){

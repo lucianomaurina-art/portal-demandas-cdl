@@ -1,6 +1,6 @@
 /** @type {Record<string,string>} */
 export const MODULES={demandas:'Demandas',ideias:'Banco de ideias',compras:'Compras',obz:'Orçamento base zero',kpis:'KPIs',todos:'Todos os módulos'};
-export {HELP,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from './knowledge.mjs?v=20261229-entry1';
+export {HELP,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from './knowledge.mjs?v=20261229-owner1';
 /** @type {Record<string,Record<string,number>>} */
 export const DRAFT_FIELDS={
  demandas:{owner_id:36,description:1500,expected_result:800,deadline:10,priority:20,nucleus:100,sector:100,notes:650},
