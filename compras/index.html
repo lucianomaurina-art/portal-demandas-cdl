@@ -1636,35 +1636,52 @@ function wireApproval(items,reviews){
  };
 }
 const waivableItem=r=>!r.orderId&&!r.approval&&['analysis','quote','fix','review'].includes(r.status);
-function issuanceIssue(r){
- const quote=selectedQuote(r);
- if(!vendor(quote?.vendor)||!Number.isSafeInteger(toCents(quote?.price))||toCents(quote.price)<=0)
-  return 'Indique o fornecedor e registre o valor orçado para emitir a ordem.';
+function issuanceIssue(quote){
+ if(!activeVendors().some(supplier=>supplier.id===quote?.vendor)||!Number.isSafeInteger(toCents(quote?.price))||toCents(quote.price)<=0)
+  return 'Selecione o fornecedor e informe um valor total maior que zero.';
  return '';
+}
+function waiverOrderData(item,form){
+ const vendorId=Number(form.get('vendor-'+item.id));
+ const existing=item.quotes.find(quote=>quote.vendor===vendorId);
+ const rawPrice=String(form.get('total-'+item.id)||'').trim();
+ const price=/^\d+(?:[,.]\d{1,2})?$/.test(rawPrice)?Number(rawPrice.replace(',','.')):NaN;
+ return {...existing,vendor:vendorId,price,payment:String(form.get('payment-'+item.id)||'').trim()};
 }
 function openPurchaseWaiver(items){
  if(!canWaive())return;
  const pending=items.filter(waivableItem);
  const id=batchId(items[0]);
- open('Dispensa de requisitos · '+protocol(id),'<form id="form"><p>Selecione os itens da ordem. A confirmação será registrada no histórico da compra.</p>'+
+ open('Dispensa de requisitos · '+protocol(id),'<form id="form"><p>Marque os itens que deseja emitir e confira o fornecedor e o valor total de cada um. A confirmação será registrada no histórico.</p>'+
  pending.map(r=>{
-  const issue=issuanceIssue(r);
-  return '<p><label><input type="checkbox" name="line" value="'+esc(r.id)+'" '+(issue?'disabled':'checked')+'> '+esc(r.title)+'</label>'+
-   (issue?'<br><small>'+esc(issue)+'</small>':'')+'</p>';
+  const quote=selectedQuote(r);
+  const supplierId=quote?.vendor??r.preferred;
+  const key=esc(r.id);
+  return '<fieldset><legend>'+esc(r.title)+'</legend><label><input type="checkbox" name="line" value="'+key+'" checked> Incluir na ordem</label>'+
+   field('Fornecedor','<select name="vendor-'+key+'"><option value="">Selecione</option>'+
+    activeVendors().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(supplier=>'<option value="'+esc(supplier.id)+'" '+(supplier.id===Number(supplierId)?'selected':'')+'>'+esc(supplier.name)+'</option>').join('')+'</select>')+
+   field('Valor total do item (R$)','<input name="total-'+key+'" inputmode="decimal" value="'+esc(quote?.price??'')+'">')+
+   field('Condições de pagamento (opcional)','<input name="payment-'+key+'" maxlength="200" value="'+esc(quote?.payment??'')+'">')+'</fieldset>';
  }).join('')+field('Justificativa da dispensa','<textarea name="reason" maxlength="600" required></textarea>')+
  '<p id="waiverError" role="alert"></p><button type="submit" class="primary">Revisar e confirmar dispensa</button> <button type="button" id="cancelWaiver">Voltar</button></form>');
  $('cancelWaiver').onclick=()=>batchDetails(id);
- submit(f=>approveItems(pending.filter(r=>f.getAll('line').includes(String(r.id))),String(f.get('reason')||'').trim(),()=>batchDetails(id),'waiverError','',true));
+ submit(form=>{
+  const chosen=pending.filter(r=>form.getAll('line').includes(String(r.id)));
+  const orderData=new Map(chosen.map(r=>[r.id,waiverOrderData(r,form)]));
+  approveItems(chosen,String(form.get('reason')||'').trim(),()=>batchDetails(id),'waiverError','',orderData);
+ });
 }
-function approveItems(items,reason,reopen,errorId,caveat='',waive=false){
+function approveItems(items,reason,reopen,errorId,caveat='',orderData=null){
+ const waive=orderData!==null;
+ const orderQuote=r=>waive?orderData.get(r.id):selectedQuote(r);
  if(!admin()||(waive&&!canWaive()))return;
  const error=message=>{$(errorId).textContent=message};
  if(!items.length||!reason){error('Selecione pelo menos um item e registre o parecer.');return}
  for(const r of items){
-  const issue=waive?(visible().includes(r)&&waivableItem(r)?issuanceIssue(r):'O item já mudou de etapa. Reabra a solicitação.'):approvalIssue(r);
+  const issue=waive?(visible().includes(r)&&waivableItem(r)?issuanceIssue(orderQuote(r)):'O item já mudou de etapa. Reabra a solicitação.'):approvalIssue(r);
   if(issue){error(r.title+' · '+issue);return}
  }
- const issue=budgetCheck(items,r=>toCents(selectedQuote(r).price));
+ const issue=budgetCheck(items,r=>toCents(orderQuote(r).price));
  if(issue&&!waive){error(issue);return}
  const waived=waive?Object.fromEntries(items.map(r=>[r.id,[...new Set([
   r.status==='review'?'':'Envio prévio para análise e confirmação da negociação',
@@ -1673,11 +1690,11 @@ function approveItems(items,reason,reopen,errorId,caveat='',waive=false){
   issue
  ].filter(Boolean))]])):null;
  if(waive&&!confirm('Autoriza emitir a ordem com dispensa dos requisitos abaixo?\n\n'+
-  items.map(r=>r.title+' · '+(waived[r.id].join(' / ')||'Nenhuma pendência identificada')).join('\n')+
+  items.map(r=>r.title+' · '+vendor(orderQuote(r).vendor).name+' · '+cash(orderQuote(r).price)+'\n'+(waived[r.id].join(' / ')||'Nenhuma pendência identificada')).join('\n')+
   '\n\nJustificativa: '+reason))return;
  const groups=new Map();
  for(const r of items){
-  const id=selectedQuote(r).vendor;
+  const id=orderQuote(r).vendor;
   if(!groups.has(id))groups.set(id,[]);
   groups.get(id).push(r);
  }
@@ -1691,7 +1708,7 @@ function approveItems(items,reason,reopen,errorId,caveat='',waive=false){
   const supplier=company.name;
   const supplierDetails=Object.fromEntries(['doc','address','city','contact','email','phone'].map(key=>[key,company[key]||'']));
   const lines=rows.map(r=>{
-   const quote=selectedQuote(r);
+   const quote=orderQuote(r);
    r.approval={...quote,vendor:supplier,reason,caveat,minimum:required(r),quoteCount:r.quotes.length,exception:r.exception};
    r.status='approved';r.orderId=id;
    log(r,(waive?'Aprovado com dispensa':'Aprovado')+' · '+orderCode(id)+' · '+reason+(waive&&waived[r.id].length?' · '+waived[r.id].join(' / '):''));
