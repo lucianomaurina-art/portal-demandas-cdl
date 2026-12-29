@@ -2,3 +2,11 @@
 /* Marca oficial CDL Novo Hamburgo */
 .brand{gap:11px}.brand-logo-wrap{display:flex;align-items:center;width:230px;height:62px;padding:9px 13px;background:#fff;border-radius:12px;box-shadow:0 5px 15px rgba(0,0,0,.13)}.brand-logo{display:block;width:100%;height:100%;object-fit:contain}.brand>small{display:block;max-width:72px;line-height:1.15;font-size:12px;font-weight:700;opacity:.9}
 @media(max-width:800px){.brand-logo-wrap{width:180px;height:52px;padding:8px 10px}.brand>small{display:none}}
+
+@media(max-width:600px){
+ main:has(> #compras:not(.hidden)){padding-inline:8px}
+ #compras{min-width:0}
+ #compras .portal-purchase-links{display:flex;flex-wrap:wrap;gap:8px}
+ #purchasePrototypeFrame{display:block;max-width:100%;min-height:84vh!important}
+ #purchasePrototypeFrame[hidden]{display:none}
+}
