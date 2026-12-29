@@ -752,7 +752,7 @@ $('#notificationBell').onclick=e=>{e.stopPropagation();$('#notificationPanel').c
 $$('#scopeTabs button').forEach(b=>b.onclick=()=>{if(b.disabled)return;if(b.dataset.scope==='all')clearDemandFilters();activeScope=b.dataset.scope;renderTable()});
 $$('.view-switch button').forEach(b=>b.onclick=()=>{viewMode=b.dataset.mode;$$('.view-switch button').forEach(x=>x.classList.toggle('active',x===b));renderTable()});
 $('#refreshProfiles').onclick=loadProfiles;
-(async()=>{if(configured){await loadPublicAssignmentUsers();const {data}=await db.auth.getSession();session=data.session;if(session)await loadProfile();db.auth.onAuthStateChange(async(_e,s)=>{session=s;if(s)await loadProfile();else { stopNotifications(); const frame=$('#kpiModuleFrame'); frame?.removeAttribute('src'); if(frame)frame.hidden=true; }setAuthUI()})}setAuthUI();route()})();
+(async()=>{if(configured){await loadPublicAssignmentUsers();const {data}=await db.auth.getSession();session=data.session;if(session)await loadProfile();db.auth.onAuthStateChange(async(_e,s)=>{session=s;if(s)await loadProfile();else { stopNotifications(); const frame=$('#kpiModuleFrame'); frame?.removeAttribute('src'); if(frame)frame.hidden=true; if(location.hash==='#/calculadora-leads')route(); }setAuthUI()})}setAuthUI();route()})();
 
 function openLeadsModule() {
   const frame = $('#leadsModuleFrame'), status = $('#leadsModuleStatus');
