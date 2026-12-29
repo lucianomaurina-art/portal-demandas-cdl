@@ -233,9 +233,22 @@ function moveBoardCard(items,target){
   filter='';save();note(protocol(id)+' movida para Orçamento.');
   return;
  }
+ if(['quote','fix'].includes(source)&&target==='review'){
+  batchDetails(id);
+  const form=$('submitBudgetReview');
+  if(!form)return;
+  form.scrollIntoView({block:'start'});
+  const hasPending=quoteSubmissionItems(items).some(item=>quoteReadiness(item));
+  if(hasPending){
+   form.requestSubmit();
+   return;
+  }
+  if(!confirm('Confirmar a revisão das cotações e a conclusão da negociação para enviar '+protocol(id)+' à análise?'))return;
+  form.elements.confirmed.checked=true;
+  form.requestSubmit();
+  return;
+ }
  const action={
-  'quote:review':'#submitBudgetReview',
-  'fix:review':'#submitBudgetReview',
   'review:fix':'#batchApproval',
   'review:denied':'#batchApproval',
   'review:approved':'#batchApproval',
