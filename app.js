@@ -306,7 +306,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-pdf-assinado-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=compras-avanco-kanban-v1';
 }
 
 function closePurchasePrototype() {
