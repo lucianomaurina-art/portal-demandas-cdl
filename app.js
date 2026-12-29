@@ -13,7 +13,7 @@ fillSelect($('[name=nucleus]'),NUCLEI);fillSelect($('[name=sector]'),SECTORS);fi
 fillSelect($('#filterStatus'),STATUSES,'Todos os status');fillSelect($('#filterNucleus'),NUCLEI,'Todos os núcleos');fillSelect($('#filterPriority'),PRIORITIES,'Todas as prioridades');
 fillSelect($('#filterSector'),SECTORS,'Todos os setores');
 fillSelect($('#editForm [name=nucleus]'),NUCLEI);fillSelect($('#editForm [name=sector]'),SECTORS);fillSelect($('#editForm [name=priority]'),PRIORITIES);fillSelect($('#editForm [name=status]'),STATUSES);
-const protectedViews = ['plano', 'ideias', 'dashboard', 'usuarios', 'compras', 'compras-triagem', 'kpis'];
+const protectedViews = ['plano', 'ideias', 'dashboard', 'usuarios', 'compras', 'compras-triagem', 'kpis', 'calculadora-leads'];
 const portalModules = {
   inicio: 'inicio',
   nova: 'demandas',
@@ -23,6 +23,7 @@ const portalModules = {
   ideias: 'ideias',
   compras: 'compras',
   kpis: 'kpis',
+  'calculadora-leads': 'leads',
   'compras-triagem': 'compras',
 };
 
@@ -30,6 +31,11 @@ function route() {
   const requested = location.hash.startsWith('#/') ? location.hash.slice(2) : '';
   const id = requested && document.getElementById(requested)?.classList.contains('view') ? requested : 'inicio';
   if (id !== 'compras') closePurchasePrototype();
+  if (id !== 'calculadora-leads') {
+    const frame = $('#leadsModuleFrame');
+    frame.removeAttribute('src');
+    frame.hidden = true;
+  }
   if (id !== 'kpis' && $('#kpiModuleFrame')?.hasAttribute('src')) { $('#kpiModuleFrame').removeAttribute('src'); $('#kpiModuleFrame').hidden=true; }
   $$('.view').forEach(view => view.classList.add('hidden'));
   if (!configured) {
@@ -59,6 +65,7 @@ function route() {
     }
   });
   if (id === 'kpis') openKpiModule();
+  if (id === 'calculadora-leads') openLeadsModule();
   if (id === 'compras') openPurchasePrototype();
   if (id === 'compras-triagem') loadPurchaseModule();
   if (id === 'ideias' && typeof loadIdeas === 'function') loadIdeas();
@@ -746,6 +753,19 @@ $$('#scopeTabs button').forEach(b=>b.onclick=()=>{if(b.disabled)return;if(b.data
 $$('.view-switch button').forEach(b=>b.onclick=()=>{viewMode=b.dataset.mode;$$('.view-switch button').forEach(x=>x.classList.toggle('active',x===b));renderTable()});
 $('#refreshProfiles').onclick=loadProfiles;
 (async()=>{if(configured){await loadPublicAssignmentUsers();const {data}=await db.auth.getSession();session=data.session;if(session)await loadProfile();db.auth.onAuthStateChange(async(_e,s)=>{session=s;if(s)await loadProfile();else { stopNotifications(); const frame=$('#kpiModuleFrame'); frame?.removeAttribute('src'); if(frame)frame.hidden=true; }setAuthUI()})}setAuthUI();route()})();
+
+function openLeadsModule() {
+  const frame = $('#leadsModuleFrame'), status = $('#leadsModuleStatus');
+  if (!session || !profile?.active) {
+    frame.removeAttribute('src');
+    frame.hidden = true;
+    status.textContent = 'Entre com um usuário ativo do portal para abrir a Calculadora de Leads.';
+    return;
+  }
+  status.textContent = '';
+  frame.hidden = false;
+  if (!frame.hasAttribute('src')) frame.src = 'calculadora-leads-prod/';
+}
 
 function openKpiModule() {
   const frame = $('#kpiModuleFrame'), status = $('#kpiModuleStatus');
