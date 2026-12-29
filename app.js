@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=ordem-compra-fluxo-v2';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=20261229-assistente-campos';
 }
 
 function closePurchasePrototype() {

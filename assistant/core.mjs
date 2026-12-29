@@ -59,3 +59,11 @@ export function normalizeConversation(input,module){
  }
  return{currentFields,history,options,required:(Array.isArray(input.required)?input.required:[]).filter(k=>Object.hasOwn(DRAFT_FIELDS[module],k))};
 }
+
+// Inline completion follows the real form's controls, not fields guessed from AI prose.
+export function completionFields(snapshot,showAll=false){
+ return Object.entries(snapshot.controls||{}).filter(([key,control])=>
+  !control.readOnly&&['text','textarea','select','date','number','email','tel','url'].includes(control.type)&&
+  (showAll||control.invalid||(control.required&&!String(snapshot.fields?.[key]??'').trim()))
+ ).map(([key,control])=>({key,...control}));
+}

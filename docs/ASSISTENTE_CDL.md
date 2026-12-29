@@ -35,3 +35,11 @@ A Edge Function valida JWT e perfil ativo internamente; verify_jwt fica false pa
 Os testes da Edge Function usam um banco e um provedor simulados e não consomem créditos nem criam registros operacionais. Os testes SQL de permissão e cota devem ser feitos em transação com rollback.
 
 No módulo de compras, o assistente preenche o cabeçalho e o primeiro item. Para pedidos com vários itens, deve indicar a necessidade de completar os demais no formulário. A seleção de responsável de uma demanda usa a lista de responsáveis ativos e valida a correspondência com o setor.
+
+## Preenchimento por campos dentro do assistente
+
+Em Criar ou preparar, a conversa apresenta campos próprios para os dados pendentes. Os tipos, opções, limites e valores iniciais vêm dos controles reais do módulo. Datas usam calendário; quantidades usam campos numéricos; listas reutilizam as opções do formulário.
+
+O botão Aplicar dados preenchidos transfere somente as alterações digitadas para o formulário aberto, sem chamada adicional ao modelo e sem envio do registro. É possível aplicar parte dos dados e completar os demais depois. Revisar dados já preenchidos e opcionais permite corrigir informações que já constam no formulário. Campos de outros itens que ainda não estão mapeados continuam indicados para conferência no módulo.
+
+O responsável por demanda acompanha o setor selecionado. A transferência confere a identidade do formulário e preserva alterações manuais feitas desde o início da edição. O texto completo da IA fica recolhido em Ver orientação completa; os campos são a interação principal na criação. O envio e a aprovação continuam nos controles normais da plataforma.

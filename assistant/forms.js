@@ -2,18 +2,21 @@
 window.CDLAssistantForms={
  snapshot(form,mapping){
   if(!form)return{fields:{},options:{},required:[],missing:[],token:null};
-  const fields={},options={},required=[],missing=[];
+  const fields={},options={},required=[],missing=[],controls={};
   for(const [key,selector]of Object.entries(mapping)){
    const el=form.querySelector(selector);if(!el)continue;fields[key]=el.value||'';
    if(el.tagName==='SELECT')options[key]=[...el.options].filter(o=>o.value&&!o.disabled).map(o=>({value:o.value,label:o.textContent}));
    if(el.required)required.push(key);
+   const label=el.getAttribute('aria-label')||el.closest('label')?.childNodes[0]?.textContent?.trim()||key;
+   controls[key]={label,type:el.tagName==='TEXTAREA'?'textarea':el.tagName==='SELECT'?'select':el.type||'text',required:el.required,disabled:el.disabled,readOnly:el.readOnly,invalid:el.willValidate&&!el.validity.valid,min:el.min||'',max:el.max||'',step:el.step||'',maxLength:el.maxLength>0?el.maxLength:null,placeholder:el.getAttribute('placeholder')||''};
   }
   for(const el of form.querySelectorAll('input,select,textarea')){
    if(el.disabled||el.readOnly||el.type==='hidden'||!el.willValidate||el.validity.valid)continue;
    const label=el.getAttribute('aria-label')||el.closest('label')?.childNodes[0]?.textContent?.trim()||el.name||'Campo obrigatório';
-   missing.push({name:Object.keys(mapping).find(k=>form.querySelector(mapping[k])===el)||el.name,label,message:el.validationMessage});
+   const fieldKey=Object.keys(mapping).find(k=>form.querySelector(mapping[k])===el)||null;
+   missing.push({name:fieldKey||el.name,fieldKey,label,message:el.validationMessage});
   }
-  return{fields,options,required,missing,token:form.dataset.assistantToken||null};
+  return{fields,options,required,missing,controls,token:form.dataset.assistantToken||null};
  },
  apply(form,mapping,patch){
   const changed=[],rejected=[];

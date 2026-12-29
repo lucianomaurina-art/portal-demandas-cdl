@@ -1,6 +1,6 @@
 const assistantMappings={
- demandas:{nucleus:'[name=nucleus]',sector:'[name=sector]',owner_id:'[name=owner_id]',description:'[name=description]',expected_result:'[name=expected_result]',deadline:'[name=deadline]',priority:'[name=priority]',notes:'[name=notes]'},
- ideias:{origin:'[name=origin]',theme:'[name=theme]',title:'[name=title]',problem:'[name=problem]',description:'[name=description]',beneficiaries:'[name=beneficiaries]',expected_benefit:'[name=expected_benefit]',similar_initiative:'[name=similar_initiative]',partners:'[name=partners]'}
+ demandas:{requester:'[name=requester]',email:'[name=email]',nucleus:'[name=nucleus]',sector:'[name=sector]',owner_id:'[name=owner_id]',description:'[name=description]',expected_result:'[name=expected_result]',deadline:'[name=deadline]',priority:'[name=priority]',notes:'[name=notes]'},
+ ideias:{author:'[name=author]',email:'[name=email]',origin:'[name=origin]',theme:'[name=theme]',title:'[name=title]',problem:'[name=problem]',description:'[name=description]',beneficiaries:'[name=beneficiaries]',expected_benefit:'[name=expected_benefit]',similar_initiative:'[name=similar_initiative]',partners:'[name=partners]'}
 };
 async function assistantPurchaseFrame(){
  if(location.hash!=='#/compras'){location.hash='#/compras';route()}
@@ -38,6 +38,7 @@ window.CDLAssistantAdapter={
   if(!form||form.dataset.assistantToken!==context.formToken)throw new Error('O formulário mudou. Inicie uma nova tarefa.');
   return window.CDLAssistantForms.apply(form,assistantMappings[module],fields);
  },
+ fieldOptions:(key,values)=>key==='owner_id'?publicAssignmentUsers.filter(x=>x.sector===values.sector).map(x=>({value:x.id,label:x.name})):null,
  focusReview:async(module)=>{
   if(module==='compras')return (await assistantPurchaseFrame()).focusAssistantPurchase();
   return window.CDLAssistantForms.focusReview($(module==='demandas'?'#demandForm':'#ideaForm'));
