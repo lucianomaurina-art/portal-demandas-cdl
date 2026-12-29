@@ -306,7 +306,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=compra-recebimento-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=kanban-arraste-lateral-v1';
 }
 
 function closePurchasePrototype() {
