@@ -756,5 +756,5 @@ function openKpiModule() {
   }
   status.textContent='';
   frame.hidden=false;
-  if (!frame.hasAttribute('src')) frame.src='kpis/?v=20261229-management2';
+  if (!frame.hasAttribute('src')) frame.src='kpis/?v=20261229-management3';
 }
