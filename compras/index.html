@@ -39,6 +39,7 @@ nav button,nav a{flex-shrink:0}.demand-description{white-space:pre-wrap;overflow
 .waiver-item{border:1px solid #b9c9da;border-radius:10px;margin:0 0 14px;padding:12px;min-width:0}
 .waiver-choice{display:flex;align-items:center;gap:10px;min-height:44px;margin:0 0 10px;cursor:pointer}
 .waiver-choice input{width:20px;height:20px;margin:0;flex:none;cursor:pointer;accent-color:#0759a9}
+.catalog-results{display:grid;gap:4px;max-height:220px;overflow:auto}.catalog-results button{text-align:left}
 </style>
 <header><strong>CDL NOVO HAMBURGO</strong><span id="signedProfile" hidden></span><label id="demoProfile">Perfil de teste <select id="role"><option value="admin">Administrador · Luciano</option><option value="manager">Gestor</option><option value="user">Demandante · Colaborador</option></select></label></header>
 <main><div class="row spread"><div><h1>Solicitações de compras e serviços</h1><p class="muted">Portal de Demandas / Compras e Serviços</p></div><button id="new" class="primary">+ Nova solicitação</button></div>
@@ -428,7 +429,53 @@ function unitSelect(selected=''){
 function supplyOptions(){
  return '<datalist id="supplyOptions">'+db.supplies.map(item=>'<option value="'+esc(item.name)+'"></option>').join('')+'</datalist>';
 }
+function matchCatalog(query,fields){
+ return norm(query).split(/\s+/).every(word=>fields.some(value=>norm(value??'').includes(word)));
+}
+function catalogSearch(input,find,choose){
+ const results=document.createElement('div');
+ results.className='catalog-results';results.hidden=true;
+ input.after(results);
+ input.oninput=()=>{
+  const query=input.value.trim();
+  results.replaceChildren();results.hidden=!query;
+  if(!query)return;
+  for(const entry of find(query).slice(0,15)){
+   const button=document.createElement('button');
+   button.type='button';button.textContent=entry.label;
+   button.onclick=()=>{choose(entry);results.hidden=true;};
+   results.append(button);
+  }
+  if(!results.childElementCount)results.textContent='Nenhum resultado encontrado.';
+ };
+ input.addEventListener('keydown',event=>{
+  if(event.key==='ArrowDown'&&!results.hidden&&results.firstElementChild){
+   event.preventDefault();results.firstElementChild.focus();
+  }
+ });
+}
+function wireVendorSearch(select){
+ if(!select)return;
+ const input=document.createElement('input');
+ input.type='search';input.placeholder='Digite para buscar fornecedores';
+ input.setAttribute('aria-label','Buscar fornecedor');
+ select.before(input);
+ catalogSearch(input,query=>Array.from(select.options).filter(option=>{
+  const supplier=vendor(option.value);
+  return option.value&&!option.disabled&&matchCatalog(query,[option.textContent,supplier?.tradeName,supplier?.purpose]);
+ }).map(option=>({label:option.textContent,value:option.value})),entry=>{
+  select.value=entry.value;input.value='';
+  select.dispatchEvent(new Event('change',{bubbles:true}));select.focus();
+ });
+}
 function wireSupplyPicker(name,unit){
+ name.removeAttribute('list');
+ catalogSearch(name,query=>db.supplies.filter(item=>matchCatalog(query,[item.name,item.category,item.notes]))
+  .map(item=>({label:item.name+' · '+item.unit,item})),({item})=>{
+   name.value=item.name;
+   if(Array.from(unit.options).some(option=>option.value===item.unit))unit.value=item.unit;
+   name.focus();
+ });
  name.addEventListener('change',()=>{
   const item=db.supplies.find(item=>norm(item.name)===norm(name.value));
   if(item){name.value=item.name;if(!unit.value)unit.value=item.unit;}
@@ -508,6 +555,7 @@ function batchForm(draft){
   };
   row.querySelector('button').onclick=()=>{if(rows.rows.length>1)row.remove()};
   wireSupplyPicker(get('title'),get('unit'));
+ wireVendorSearch(get('preferred'));
   get('title').focus();
  }
  $('addItem').onclick=add;add();
@@ -618,6 +666,7 @@ function requestForm(r,back,includeInBatch){
  if(r||adding)$('cancelItemEdit').onclick=()=>back?back():details(r);
  wireBudgetFields(defaults,forQuote);
  wireSupplyPicker($('form').elements.title,$('form').elements.unit);
+ wireVendorSearch($('form').elements.preferred);
  submit(f=>{
  if(r&&!canEditRequestItem(r))return;
  const items=adding?currentItems():[],stage=adding?newItemStage(items):'quote';
@@ -900,7 +949,7 @@ function quoteReadiness(r){
  const missing=required(r)-new Set(quotes.map(q=>q.vendor)).size;
  if(missing>0)return missing===1?'Falta 1 cotação comparável.':'Faltam '+missing+' cotações comparáveis.';
  if(new Set(quotes.filter(hasQuoteAttachment).map(q=>q.vendor)).size<required(r))return 'Anexe os arquivos de '+required(r)+' cotação(ões) de fornecedores distintos.';
- const chosen=quotes.find(q=>q.vendor===r.picked);
+ const chosen=quotes.find(q=>q===selectedQuote(r));
  if(!chosen||!r.choice?.trim())return 'Salve o fornecedor indicado e a justificativa.';
  if(!hasQuoteAttachment(chosen))return 'Anexe o orçamento do fornecedor indicado.';
  if(chosen.method?.startsWith('Cartão')&&!chosen.authorization?.trim())return 'Registre a autorização para pagamento com cartão.';
@@ -1077,6 +1126,7 @@ function quoteForm(r,q,selectedVendor){
  };
  $('quoteGross').oninput=showFinal;$('quoteDiscount').oninput=showFinal;showFinal();
  const form=$('form');
+ wireVendorSearch(form.elements.vendor);
  if($('useBatchQuote'))$('useBatchQuote').onchange=e=>{if(e.target.value)form.elements.driveUrl.value=e.target.value;};
  let uploadId=crypto.randomUUID();
  form.elements.quoteFile.onchange=()=>{uploadId=crypto.randomUUID()};
@@ -1107,13 +1157,16 @@ function quoteForm(r,q,selectedVendor){
   if($('form')!==form||!$('modal').open||!canEditQuotes(r))return;
   if(!activeVendors().includes(vendor(data.vendor))||r.quotes.some(x=>x!==q&&x.vendor===data.vendor)){ $('saveQuote').disabled=false;return; }
   data.price=final/100;data.gross=Number(data.gross);data.discount=Number(data.discount);
-  const previous=r.quotes;
+  const previous=r.quotes,previousPicked=r.picked,previousChoice=r.choice;
   r.quotes=q?previous.map(x=>x===q?{...x,...data}:x):[...previous,data];
-  log(r,'Registrou cotação de '+vendor(data.vendor).name+'.');
+  r.picked=data.vendor;
+  if(previousPicked!==data.vendor)r.choice='';
+  log(r,'Salvou o orçamento e indicou '+vendor(data.vendor).name+'.');
   try{storeLocal();queueCloudSave();}catch{
-   r.quotes=previous;r.log.shift();$('saveQuote').disabled=false;error('Não foi possível salvar. Verifique o espaço disponível no navegador.');return;
+   r.quotes=previous;r.picked=previousPicked;r.choice=previousChoice;r.log.shift();$('saveQuote').disabled=false;error('Não foi possível salvar. Verifique o espaço disponível no navegador.');return;
   }
   render();details(r);
+  void confirmWorkflowSave(state=>state?.requests?.some(item=>item.id===r.id&&item.picked===data.vendor),'Orçamento salvo e fornecedor indicado.');
  });
 
 }
@@ -1167,7 +1220,7 @@ function quoteCards(r,edit,review,cheapest,attachmentLink){
  const count=r.quotes.length;
  const cards=r.quotes.map((q,index)=>{
   const supplier=vendor(q.vendor);
-  const indication=q.vendor===r.picked?' <strong class="tag">Fornecedor indicado</strong>':
+  const indication=q===selectedQuote(r)?' <strong class="tag">Fornecedor indicado</strong>':
    (canQuote||review)&&supplier&&!supplier.deleted?' <button type="button" data-pick-quote="'+esc(q.vendor)+'">Indicar este fornecedor</button>':'';
   return '<li><strong>'+esc(supplier?.name||'Fornecedor não localizado')+'</strong> · '+cash(q.price)+' · '+attachmentLink(q)+indication+'<details><summary>Detalhes da proposta '+(index+1)+'</summary>'+
    '<p><strong>'+cash(q.price)+'</strong> · Valor final'+(q===cheapest?' · Menor custo':'')+(q.vendor===r.picked?' · Indicado':'')+'</p>'+
@@ -1558,7 +1611,7 @@ function signedOrderForm(o){
   orderDetails(o.id);
  });
 }
-const selectedQuote=r=>r.quotes.find(q=>q.vendor===r.picked);
+const selectedQuote=r=>r.quotes.find(q=>String(q.vendor)===String(r.picked))??(!r.picked&&r.quotes.length===1?r.quotes[0]:undefined);
 function hasQuoteAttachment(q){
  return Boolean(driveFileUrl(q.attachment?.url)||(q.attachment?.name&&/^data:[^,]*;base64,[A-Za-z0-9+/=]+$/.test(q.attachment.data)));
 }
@@ -1596,7 +1649,7 @@ function approvalPanel(items,reviews){
  return '<section><h3>Aprovação e ordem de compra</h3><p class="muted">Selecione um ou mais itens ou aprove a solicitação integralmente. Cada fornecedor terá sua própria ordem para os itens aprovados nesta decisão.</p>'+
  '<form id="batchApproval">'+reviews.map(r=>{
  const quote=selectedQuote(r),issue=approvalIssue(r),advisory=approvalAdvisory(r);
- return '<p><label><input type="checkbox" name="line" value="'+r.id+'" '+(issue?'disabled':'')+'> '+esc(r.title)+' · '+esc(vendor(quote?.vendor)?.name||'Fornecedor pendente')+' · '+(quote?cash(quote.price):'Valor pendente')+'</label>'+
+ return '<p><label><input type="checkbox" name="line" value="'+r.id+'" '+(!issue?'checked':'')+'> '+esc(r.title)+' · '+esc(vendor(quote?.vendor)?.name||'Fornecedor pendente')+' · '+(quote?cash(quote.price):'Valor pendente')+'</label>'+
  (issue||advisory?'<br><small>'+esc(issue||advisory)+'</small>':'')+'</p>';
  }).join('')+field('Parecer da aprovação','<textarea name="reason" required></textarea>')+field('Ressalvas para os itens selecionados (opcional)','<textarea name="caveat"></textarea>')+
  '<div class="actions"><button class="primary" value="selected">Aprovar itens e gerar ordem</button><button value="all" '+(entire?'':'disabled')+'>Aprovar todos e gerar ordens</button><button value="fix">Devolver para ajustes</button></div>'+
@@ -1650,6 +1703,7 @@ function openPurchaseWaiver(items){
  }).join('')+field('Justificativa da dispensa','<textarea name="reason" maxlength="600" required></textarea>')+
  '<p id="waiverError" role="alert"></p><button type="submit" class="primary">Revisar e confirmar dispensa</button> <button type="button" id="cancelWaiver">Voltar</button></form>');
  $('cancelWaiver').onclick=()=>batchDetails(id);
+ $('form').querySelectorAll('select').forEach(wireVendorSearch);
  submit(form=>{
   const chosen=pending.filter(r=>form.getAll('line').includes(String(r.id)));
   const orderData=new Map(chosen.map(r=>[r.id,waiverOrderData(r,form)]));
