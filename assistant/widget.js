@@ -1,5 +1,5 @@
 import {attachVoice} from './voice.mjs?v=20261229-voice';
-import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields} from './core.mjs?v=20261229-focus';
+import {MODULES,HELP,cleanDraft,mergeSafePatch,completionFields,knowledgeFor,formatHelp,manualSources,KNOWLEDGE_VERSION} from './core.mjs?v=20261229-kb1';
 const adapter=window.CDLAssistantAdapter;
 if(adapter)mount();
 function mount(){
@@ -22,7 +22,7 @@ function mount(){
  const node=(tag,value,cls)=>{const el=document.createElement(tag);if(value!=null)el.textContent=value;if(cls)el.className=cls;return el};
  function visible(open){if(!open)voice?.cancel();opened=open;$('panel').hidden=!open;launch.hidden=open;launch.setAttribute('aria-expanded',String(open));document.body.classList.toggle('cdl-assistant-sidecar',open)}
  function reset(message=''){voice?.clear();epoch++;history=[];binding=null;actorId=null;inlineDraft={};inlineBase={};showAllFields=false;lastRunId=null;for(const id of ['conversation','result','progress']){$(id).replaceChildren();if(id!=='conversation')$(id).hidden=true}$('status').textContent=message;}
- function context(){const c=adapter.context?.()||{},k=c.kpiContext||{},focus=$('kpiFocus').value;if($('module').value==='kpis'&&focus==='current'&&k.invalid)throw new Error('Corrija o valor inválido na série antes de analisar.');return{...($('module').value==='kpis'?{kpiFocus:focus,indicatorId:focus==='current'?k.indicatorId:null,serviceCode:focus==='service'?$('kpiService').value:null,liveRows:focus==='current'?k.liveRows:null}:{}),module:$('module').value,mode:$('mode').value,question:$('question').value.trim(),year:Number($('year').value),month:$('month').value===''?null:Number($('month').value),centerId:c.centerId||null,lineId:$('line')?.value||c.lineId||null};}
+ function context(){const c=adapter.context?.()||{},k=c.kpiContext||{},focus=$('kpiFocus').value;if($('module').value==='kpis'&&focus==='current'&&$('mode').value!=='ajuda'&&k.invalid)throw new Error('Corrija o valor inválido na série antes de analisar.');return{...($('module').value==='kpis'?{kpiFocus:focus,indicatorId:focus==='current'?k.indicatorId:null,serviceCode:focus==='service'?$('kpiService').value:null,liveRows:focus==='current'?k.liveRows:null}:{}),module:$('module').value,mode:$('mode').value,question:$('question').value.trim(),year:Number($('year').value),month:$('month').value===''?null:Number($('month').value),centerId:c.centerId||null,lineId:$('line')?.value||c.lineId||null};}
  function settings(){reset();refreshKpiContext();const module=$('module').value,mode=$('mode').value;$('period').hidden=mode==='ajuda'||!['todos','obz','kpis'].includes(module);$('explanation').textContent=mode==='criar'?'Descreva o pedido. Os campos serão preenchidos ao lado, sem gravar. Você pode ajustar por mensagem ou editar o formulário.':'Tire dúvidas ou consulte registros conforme seu acesso.';$('target').replaceChildren();if(module==='obz'&&mode==='criar'){
   const list=adapter.context?.().lines||[],label=node('label','Rubrica para preparar análise'),sel=node('select');sel.id='line';sel.append(new Option('Selecione uma rubrica',''));for(const x of list)sel.append(new Option(x.description,x.id));sel.value=adapter.context?.().lineId||'';sel.onchange=()=>reset();label.append(sel);$('target').append(label,node('p','A assistência no OBZ altera somente justificativa e alternativa.','hint'));
  }}
@@ -49,9 +49,8 @@ function mount(){
   setBusy(true);$('status').textContent='';
   try{
    const auth=await adapter.auth();
-   if(q.mode==='ajuda'){
-    let available=false;if(auth?.userId){const status=await adapter.db().functions.invoke('portal-assistant',{body:{operation:'status'}});available=Boolean(status.data?.available)}
-    if(!available){bubble('user',q.question);bubble('assistant',HELP[q.module]);history.push({role:'user',text:q.question},{role:'assistant',text:HELP[q.module]});$('question').value='';return}
+   if(q.mode==='ajuda'&&!auth?.userId){
+    const articles=knowledgeFor(q.module,q.question),answer=formatHelp(articles);bubble('user',q.question);bubble('assistant',answer);renderEvidence({kind:'manual',sources:manualSources(articles),scope:{knowledgeVersion:KNOWLEDGE_VERSION}},q);history.push({role:'user',text:q.question},{role:'assistant',text:answer});$('question').value='';return;
    }
    if(!auth?.userId)throw new Error('Entre com um usuário interno ativo para usar esta função.');actorId=auth.userId;
    if(q.mode==='criar'){
@@ -86,7 +85,8 @@ function mount(){
   if(q?.mode==='criar'&&data.answer){const detail=node('details',null,'card');detail.append(node('summary','Ver orientação completa'),node('p',data.answer,'hint'));result.append(detail)}
   if(data.missing?.length&&q?.mode!=='criar'){const b=node('details',null,'card');b.append(node('summary','Pontos a esclarecer'));for(const x of data.missing)b.append(node('p',x,'hint'));result.append(b)}
   for(const w of data.scope?.warnings||[])result.append(node('p',w,'status'));
-  if(data.sources?.length){const b=node('details',null,'card sources');b.append(node('summary','Fontes e dados consultados'));for(const s of data.sources){const d=node('details');d.append(node('summary',s.title));try{const u=new URL(s.url);if(u.origin==='https://lucianomaurina-art.github.io'){const a=node('a','Abrir módulo');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';d.append(a)}}catch{}d.append(node('pre',JSON.stringify(s.data||Object.fromEntries(Object.entries(s).filter(([key])=>!['id','module','title','url'].includes(key))),null,2)));b.append(d)}result.append(b)}
+  if(data.sources?.length){const b=node('details',null,'card sources');b.append(node('summary','Fontes e dados consultados'));for(const s of data.sources){const d=node('details');d.append(node('summary',s.title));try{const u=new URL(s.url);if(u.origin==='https://lucianomaurina-art.github.io'){const a=node('a',s.id?.startsWith('manual:')?'Abrir instrução':'Abrir módulo');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';d.append(a)}}catch{}d.append(node('pre',JSON.stringify(s.data||Object.fromEntries(Object.entries(s).filter(([key])=>!['id','module','title','url'].includes(key))),null,2)));b.append(d)}result.append(b)}
+  if(data.scope?.knowledgeVersion)result.append(node('p','Base de orientação · versão '+data.scope.knowledgeVersion,'date'));
   if(data.scope?.timestamp)result.append(node('p','Consulta em '+new Date(data.scope.timestamp).toLocaleString('pt-BR')+'. Dados conforme seu acesso.','date'));
  }
  async function refreshProgress(reveal=false){

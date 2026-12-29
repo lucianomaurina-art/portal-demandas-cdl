@@ -1,14 +1,6 @@
 /** @type {Record<string,string>} */
 export const MODULES={demandas:'Demandas',ideias:'Banco de ideias',compras:'Compras',obz:'Orçamento base zero',kpis:'KPIs',todos:'Todos os módulos'};
-/** @type {Record<string,string>} */
-export const HELP={
- demandas:'Para registrar: abra Nova demanda, informe solicitante, núcleo, setor, responsável ativo, descrição, resultado esperado, prazo e prioridade. Revise e clique em Enviar. Acompanhe em Plano de ação, pela tabela ou pelo kanban. A criação assistida apenas preenche o formulário; o envio depende da sua revisão.',
- ideias:'Em Nova ideia, descreva o problema, a proposta, o público beneficiado e o benefício esperado. Informe origem e tema. Depois de enviar, acompanhe no Banco de ideias. Avaliações e conversão em projeto seguem o fluxo de gestão existente.',
- compras:'Abra Compras e Serviços e clique em Nova solicitação. Informe título, solicitante, motivo, tipo de aquisição e os itens, com quantidade, unidade, data necessária e centro. Revise valores estimados e vínculos orçamentários disponíveis e clique em Registrar solicitação. Acompanhe cotação, análise, aprovação, ordem e recebimento no quadro. A IA preenche uma proposta no formulário; o registro depende da sua revisão. Ela não aprova compras nem garante disponibilidade de saldo.',
- obz:'Em Pacotes de decisão, selecione o centro de custo e abra uma rubrica. Revise descrição, justificativa, alternativa e os 12 meses. Salve a análise e depois tramite o pacote conforme suas permissões. O assistente prepara justificativas e alternativas para a rubrica selecionada. Valores e regras de cálculo continuam sendo revisados no editor do orçamento.',
- kpis:'Abra um indicador para consultar descrição, base de cálculo, metas e realizados. No Painel mensal, use Analisar desvio para comparar meta e realizado na mesma competência. Revise as ações sugeridas e crie uma demanda vinculada com responsável e prazo quando necessário.',
- todos:'Escolha um módulo para ver o passo a passo ou consultar dados. Para criar, selecione Demandas, Ideias ou Compras. Para preparar uma análise do orçamento, abra o OBZ e selecione uma rubrica. Nos KPIs, a criação de ações acontece em Analisar desvio.'
-};
+export {HELP,KNOWLEDGE_VERSION,knowledgeFor,formatHelp,manualSources,isUsageQuestion} from './knowledge.mjs?v=20261229-kb1';
 /** @type {Record<string,Record<string,number>>} */
 export const DRAFT_FIELDS={
  demandas:{owner_id:36,description:1500,expected_result:800,deadline:10,priority:20,nucleus:100,sector:100,notes:650},
