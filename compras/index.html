@@ -373,9 +373,10 @@ function batchDetails(id){
  if(!items)return;
  const pending=items.filter(r=>r.status==='analysis');
  const reviews=items.filter(r=>r.status==='review');
- open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(reviews.length?'<div class="actions"><button id="batchQuoteReport">Emitir relatório de orçamentos</button></div>':'')+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
+ open(protocol(id)+' · '+batchTitle(items),registeredLine(items[0].registeredBy)+requesterLine(items[0].requester)+reasonLine(requestReason(id))+'<p><strong>Tipo de aquisição</strong> · '+esc(items[0].acquisitionType||'Não informado')+'</p><p>'+esc(batchSummary(items))+'</p>'+(reviews.length?'<div class="actions"><button id="batchQuoteReport">Emitir relatório de orçamentos</button>'+ (admin()?'<button class="primary" id="goToPurchaseApproval">Aprovar e gerar ordem de compra</button>':'')+'</div>':'')+(newItemStage(items)?'<div class="actions"><button id="includeBatchItem" class="primary">+ Incluir item</button></div>':'')+'<div class="scroll"><table><thead><tr><th>Item e quantidade</th><th>Centro</th><th>Necessidade</th><th>Estimado</th><th>Orçado</th><th>Fornecedor indicado</th><th>Etapa</th><th></th></tr></thead><tbody>'+items.map(r=>'<tr><td><strong>'+esc(r.title)+'</strong><br><small>'+esc(r.qty)+' '+esc(r.unit)+'</small></td><td>'+esc(r.center)+'</td><td>'+dateLabel(r.need)+'</td><td>'+estimateLabel(r)+'</td><td>'+(quotedValue(r)!=null?cash(quotedValue(r)):'—')+'</td><td>'+esc(indicatedSupplier(r))+'</td><td><span class="tag">'+states[r.status]+'</span></td><td><button data-item="'+r.id+'">'+(editable(r)&&!r.returnToAnalysis?'Orçamentos do item':'Abrir item')+'</button>'+quoteItemActions(r,items.length>1)+'</td></tr>').join('')+'</tbody></table></div>'+
  (items[0].demandId?'<div class="actions"><button id="backDemand">Abrir demanda '+esc(items[0].demandId)+'</button></div>':'')+batchQuoteLinks(items)+(items.some(r=>r.quotes.length)?'<details class="info"><summary>Comparar propostas</summary>'+quoteComparison(items)+'</details>':'')+quoteSubmissionPanel(items)+orderLinks(items)+inactiveButton('solicitação')+(admin()&&reviews.length?approvalPanel(items,reviews):'')+
  (pending.length?'<form id="form" class="info">'+field('Observação para cotação (opcional)','<textarea name="reason"></textarea>')+'<button class="primary" value="quote">Iniciar cotação</button></form>':''));
+ if($('goToPurchaseApproval'))$('goToPurchaseApproval').onclick=()=>$('batchApproval').scrollIntoView({block:'start'});
  if($('batchQuoteReport'))$('batchQuoteReport').onclick=()=>openQuoteReport(id);
  if($('includeBatchItem'))$('includeBatchItem').onclick=()=>requestForm(null,()=>batchDetails(id),id);
  document.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>details(items.find(r=>r.id===Number(b.dataset.item))));
@@ -1296,9 +1297,13 @@ function ordersFor(items){
 }
 function orderLinks(items){
  const orders=ordersFor(items);
- return orders.length?'<div class="actions">'+orders.map(o=>'<button type="button" data-order="'+o.id+'">'+orderCode(o.id)+' · '+esc(o.supplier)+'</button>').join('')+'</div>':'';
+ return orders.length?'<div class="actions">'+orders.map(o=>'<button type="button" data-order="'+o.id+'">'+orderCode(o.id)+' · '+esc(o.supplier)+'</button> <button type="button" data-order-pdf="'+o.id+'">Emitir '+orderCode(o.id)+' em PDF</button>').join('')+'</div>':'';
 }
 function wireOrders(){
+ document.querySelectorAll('[data-order-pdf]').forEach(button=>button.onclick=()=>{
+  const order=ordersFor(visible()).find(o=>o.id===Number(button.dataset.orderPdf));
+  if(order)openPurchaseOrderPdf(order,()=>batchDetails(order.batch));
+ });
  document.querySelectorAll('[data-order]').forEach(button=>button.onclick=()=>orderDetails(Number(button.dataset.order)));
 }
 function renderOrders(){
@@ -1307,6 +1312,35 @@ function renderOrders(){
  orders.map(o=>'<tr><td>'+orderCode(o.id)+'</td><td>'+protocol(o.batch)+'</td><td>'+esc(o.supplier)+'</td><td>'+o.items.length+'</td><td>'+cash(o.total/100)+'</td><td><button data-order="'+o.id+'">Abrir ordem</button></td></tr>').join('')+
  '</tbody></table></div>'+(orders.length?'':'<p>As ordens aparecem aqui assim que os itens são aprovados.</p>')+'</section>';
  wireOrders();
+}
+function purchaseOrderDocument(o){
+ const supplier=o.supplierDetails??vendor(o.vendorId)??{};
+ const address=[supplier.address,supplier.city].filter(Boolean).join(' · ');
+ const contact=[supplier.contact,supplier.email,supplier.phone].filter(Boolean).join(' · ');
+ return '<p>Solicitação '+esc(protocol(o.batch))+' · Aprovação em '+esc(o.date||'—')+' por '+esc(o.actor||'—')+'</p>'+
+  '<div class="grid"><div><h3>Compradora</h3><p><strong>Câmara de Dirigentes Lojistas de Novo Hamburgo</strong><br>'+
+  'CNPJ 91.682.468/0001-69<br>Rua Domingos de Almeida, 708, Centro · Novo Hamburgo/RS · CEP 93510-100<br>'+
+  '(51) 3582-3535 · contato@cdl-nh.com.br</p></div>'+
+  '<div><h3>Fornecedor</h3><p><strong>'+esc(o.supplier)+'</strong><br>CNPJ / identificação '+esc(supplier.doc||'Não informado')+
+  (address?'<br>'+esc(address):'')+(contact?'<br>'+esc(contact):'')+'</p></div></div>'+
+  '<h3>Itens da ordem</h3><table><thead><tr><th>Descrição</th><th>Quantidade</th><th>Data necessária e prazo</th><th>Pagamento</th><th>Valor total</th></tr></thead><tbody>'+
+  o.items.map(line=>'<tr><td><strong>'+esc(line.title)+'</strong>'+
+   (line.specifications?'<br>'+esc(line.specifications):'')+(line.reference?'<br>Proposta '+esc(line.reference):'')+'</td>'+
+   '<td>'+esc(line.qty)+' '+esc(line.unit)+'</td><td>'+dateLabel(line.need)+(line.days!=null?'<br>'+esc(line.days)+' dias':'')+'</td>'+
+   '<td>'+esc(line.payment||'Não informado')+'</td><td>'+cash(line.cents/100)+'</td></tr>').join('')+
+  '</tbody></table><p><strong>Total da ordem · '+cash(o.total/100)+'</strong></p>'+
+  (o.caveat?'<p><strong>Ressalvas</strong> · '+esc(o.caveat)+'</p>':'')+
+  (o.requiresSignature?'<p>'+(o.signedDocumentUrl?'Documento assinado vinculado':'Aguardando assinatura da ordem')+'</p>':'');
+}
+function openPurchaseOrderPdf(o,back){
+ if(portalProfile&&!cloudBase?.orders?.some(saved=>saved.id===o.id&&saved.batch===o.batch)){
+  note('Aguarde a confirmação da gravação antes de emitir a ordem.');
+  return;
+ }
+ open('Ordem de compra · '+orderCode(o.id),'<div class="actions"><button class="primary" id="saveOrderPdf">Imprimir ou salvar em PDF</button>'+
+  '<button id="backOrderPdf">Voltar</button></div>'+purchaseOrderDocument(o),true);
+ $('saveOrderPdf').onclick=()=>window.print();
+ $('backOrderPdf').onclick=back;
 }
 function orderDetails(id){
  const o=ordersFor(visible()).find(order=>order.id===id);
@@ -1324,11 +1358,11 @@ function orderDetails(id){
  (o.signedDocumentUrl?' · '+driveDocumentLink(o.signedDocumentUrl,'Abrir ordem assinada no Drive'):'')+'</p>'+
  (admin()?'<button id="attachSignedOrder">Vincular ordem assinada</button>':'')+
  '<h3>Documentos fiscais da ordem</h3>'+orderFiscal(items.filter(r=>r.orderId===id))+
- '<div class="actions">'+(orderItems.some(marketActualAllowed)?'<button id="orderMarketActual" class="primary">Lançar valores da compra de mercado</button>':'')+'<button id="orderPrint">Imprimir ordem</button>'+
+ '<div class="actions">'+(orderItems.some(marketActualAllowed)?'<button id="orderMarketActual" class="primary">Lançar valores da compra de mercado</button>':'')+'<button id="orderPrint">Emitir ordem em PDF</button>'+
  (admin()&&!o.signature&&o.requiresSignature?'<button id="orderSign" class="primary">Simular assinatura do gestor</button>':'')+
  '<button id="orderBatch">Voltar à solicitação</button>'+inactiveButton('ordem de compra')+'</div>',true);
  wireInactive('order',id);
- $('orderPrint').onclick=()=>window.print();
+ $('orderPrint').onclick=()=>openPurchaseOrderPdf(o,()=>orderDetails(id));
  if($('orderMarketActual'))$('orderMarketActual').onclick=()=>marketActualForm(orderItems,()=>orderDetails(id));
  if($('orderSign'))$('orderSign').onclick=()=>signOrder(o);
  if($('attachSignedOrder'))$('attachSignedOrder').onclick=()=>signedOrderForm(o);
@@ -1412,7 +1446,7 @@ function approvalPanel(items,reviews){
  return '<p><label><input type="checkbox" name="line" value="'+r.id+'" '+(issue?'disabled':'')+'> '+esc(r.title)+' · '+esc(vendor(quote?.vendor)?.name||'Fornecedor pendente')+' · '+(quote?cash(quote.price):'Valor pendente')+'</label>'+
  (issue?'<br><small>'+esc(issue)+'</small>':'')+'</p>';
  }).join('')+field('Parecer da aprovação','<textarea name="reason" required></textarea>')+field('Ressalvas para os itens selecionados (opcional)','<textarea name="caveat"></textarea>')+
- '<div class="actions"><button class="primary" value="selected">Aprovar itens selecionados</button><button value="all" '+(entire?'':'disabled')+'>Aprovar solicitação integral</button><button value="reject">Reprovar itens em análise</button></div>'+
+ '<div class="actions"><button class="primary" value="selected">Aprovar itens e gerar ordem</button><button value="all" '+(entire?'':'disabled')+'>Aprovar todos e gerar ordens</button><button value="reject">Reprovar itens em análise</button></div>'+
  (entire?'':'<p class="muted">A aprovação integral fica disponível quando todos os itens estiverem em aprovação ou já aprovados.</p>')+'<p id="batchApprovalError" role="alert"></p></form></section>';
 }
 function wireApproval(items,reviews){
@@ -1453,15 +1487,17 @@ function approveItems(items,reason,reopen,errorId,caveat=''){
  let index=0;
  for(const [vendorId,rows] of groups){
   const id=firstId+index++;
-  const supplier=vendor(vendorId).name;
+  const company=vendor(vendorId);
+  const supplier=company.name;
+  const supplierDetails=Object.fromEntries(['doc','address','city','contact','email','phone'].map(key=>[key,company[key]||'']));
   const lines=rows.map(r=>{
    const quote=selectedQuote(r);
    r.approval={...quote,vendor:supplier,reason,caveat,minimum:required(r),quoteCount:r.quotes.length,exception:r.exception};
    r.status='signature';r.orderId=id;
    log(r,'Aprovado · '+orderCode(id)+' · '+reason);
-   return {id:r.id,title:r.title,qty:r.qty,unit:r.unit,center:r.center,activity:r.activity,need:r.need,budgetId:r.budgetId,cents:Math.round(quote.price*100),days:quote.days,payment:paymentLabel(quote),wholesale:quote.wholesale};
+   return {id:r.id,title:r.title,specifications:r.reason,reference:quote.evidence,qty:r.qty,unit:r.unit,center:r.center,activity:r.activity,need:r.need,budgetId:r.budgetId,cents:Math.round(quote.price*100),days:quote.days,payment:paymentLabel(quote),wholesale:quote.wholesale};
   });
-  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,requiresSignature:true,items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
+  orders.unshift({id,batch:batchId(rows[0]),requester:rows[0].requester,registeredBy:rows[0].registeredBy,purchaseReason:requestReason(batchId(rows[0])),supplier,vendorId,supplierDetails,actor:actor(),date:new Date().toLocaleDateString('pt-BR'),reason,caveat,requiresSignature:true,items:lines,total:lines.reduce((sum,line)=>sum+line.cents,0)});
  }
  try{storeLocal();queueCloudSave()}catch{
   orders.splice(0,index);
