@@ -173,7 +173,7 @@ function purchaseFrameIsActive(source) {
 
 window.purchasePortalProfile = source => {
   if (!purchaseFrameIsActive(source)) return null;
-  return {id: session.user.id, name: userName(), role: profile.role};
+  return {id: session.user.id, name: userName(), role: profile.role, email: session.user.email?.toLowerCase()};
 };
 
 window.loadPurchasePortalState = async source => {
@@ -285,7 +285,7 @@ function openPurchasePrototype() {
   }
   status.textContent = '';
   frame.hidden = false;
-  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=importacao-cadastros-v1';
+  if (!frame.hasAttribute('src')) frame.src = 'compras/?v=dispensa-executiva-v1';
 }
 
 function closePurchasePrototype() {
